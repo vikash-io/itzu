@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabasePublicClient } from "@/lib/supabase/server";
+import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
+import { sanitizeMultiline, sanitizeSingleLine } from "@/lib/orders/types";
 
 interface SupportPayload {
   name?: unknown;
@@ -7,9 +9,32 @@ interface SupportPayload {
   productSlug?: unknown;
   topic?: unknown;
   message?: unknown;
+  /** Hidden spam-trap field. Real visitors never see or fill it. */
+  website?: unknown;
+}
+
+interface SubmitSupportRpcRow {
+  request_id: string | null;
+  accepted: boolean;
+  reason: string;
+  retry_after_seconds: number;
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SLUG_PATTERN = /^[a-z0-9-]{1,64}$/;
+
+/**
+ * Best-effort client IP. On Vercel, x-forwarded-for is set by the platform and
+ * its first entry is the visitor. Only a salted SHA-256 of it is stored.
+ */
+function senderKeyFor(request: NextRequest): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const ip =
+    forwarded?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  return createHash("sha256").update(`itzu-support:${ip}`).digest("hex");
+}
 
 export async function POST(request: NextRequest) {
   let body: SupportPayload;
@@ -22,17 +47,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const email = typeof body.email === "string" ? body.email.trim() : "";
-  const productSlug =
-    typeof body.productSlug === "string" && body.productSlug.trim()
-      ? body.productSlug.trim().slice(0, 64)
-      : "general";
-  const topic =
-    typeof body.topic === "string" && body.topic.trim()
-      ? body.topic.trim().slice(0, 120)
-      : "General Enquiry";
-  const message = typeof body.message === "string" ? body.message.trim() : "";
+  // Bots that fill every field trip the hidden trap. Pretend success so they
+  // don't learn to avoid it, but store nothing.
+  if (typeof body.website === "string" && body.website.trim() !== "") {
+    return NextResponse.json({ ok: true, persisted: true }, { status: 201 });
+  }
+
+  const name = sanitizeSingleLine(body.name, 200);
+  const email = sanitizeSingleLine(body.email, 300);
+  const rawSlug = sanitizeSingleLine(body.productSlug, 64).toLowerCase();
+  const productSlug = SLUG_PATTERN.test(rawSlug) ? rawSlug : "general";
+  const topic = sanitizeSingleLine(body.topic, 120) || "General Enquiry";
+  const message = sanitizeMultiline(body.message, 2100);
 
   if (!name || name.length > 120) {
     return NextResponse.json(
@@ -53,37 +79,57 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const supabase = createSupabasePublicClient();
+  const supabase = createSupabaseServiceRoleClient();
   if (!supabase) {
     return NextResponse.json(
-      { ok: false, error: "Supabase client is not configured." },
-      { status: 500 }
+      { ok: false, error: "Support form is not configured on the server." },
+      { status: 503 }
     );
   }
 
-  const { error } = await supabase.from("support_requests").insert({
-    name,
-    email,
-    product_slug: productSlug,
-    topic,
-    message,
+  const { data, error } = await supabase.rpc("submit_support_request", {
+    p_name: name,
+    p_email: email,
+    p_product_slug: productSlug,
+    p_topic: topic,
+    p_message: message,
+    p_sender_key: senderKeyFor(request),
   });
 
   if (error) {
-    if (error.code === "PGRST205" || error.code === "42P01") {
-      return NextResponse.json({
-        ok: true,
-        persisted: false,
-        reason: "TABLE_NOT_CREATED",
-      });
-    }
-
+    // PGRST202 / 42883: supabase/phase6_support_rate_limit.sql not applied yet.
+    console.error("Support submission failed:", error.code, error.message);
     return NextResponse.json(
       {
         ok: false,
-        error: "Unable to save support request to Supabase right now.",
+        error:
+          "We couldn't send your message right now. Please try again in a few minutes.",
       },
+      { status: error.code === "PGRST202" || error.code === "42883" ? 503 : 502 }
+    );
+  }
+
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | SubmitSupportRpcRow
+    | undefined;
+
+  if (!row) {
+    return NextResponse.json(
+      { ok: false, error: "Unexpected response from the support service." },
       { status: 502 }
+    );
+  }
+
+  if (!row.accepted) {
+    const retryAfter = Math.max(60, row.retry_after_seconds || 600);
+    return NextResponse.json(
+      {
+        ok: false,
+        error: `You've sent several messages recently. Please wait about ${Math.ceil(
+          retryAfter / 60
+        )} minutes and try again.`,
+      },
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
   }
 

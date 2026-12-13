@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  clearStaleSupabaseAuthCookies,
+  resolveCanonicalOrigin,
+} from "@/lib/supabase/cookies";
 
 function sanitizeRedirectPath(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
@@ -9,23 +13,36 @@ function sanitizeRedirectPath(raw: string | null): string {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  const origin = resolveCanonicalOrigin(
+    request.nextUrl.origin,
+    request.headers.get("x-forwarded-host"),
+    request.headers.get("x-forwarded-proto")
+  );
+  const isHttps = origin.startsWith("https://");
   const code = searchParams.get("code");
   const nextPath = sanitizeRedirectPath(searchParams.get("next"));
   const authError = searchParams.get("error_description") ?? searchParams.get("error");
 
-  if (authError) {
+  const redirectWithClearedCookies = (errorMsg: string) => {
     const failUrl = new URL("/login", origin);
-    failUrl.searchParams.set("error", authError);
-    return NextResponse.redirect(failUrl);
+    failUrl.searchParams.set("error", errorMsg);
+    const response = NextResponse.redirect(failUrl);
+    clearStaleSupabaseAuthCookies(request.cookies.getAll(), response, {
+      includeCodeVerifier: true,
+      isHttps,
+    });
+    return response;
+  };
+
+  if (authError) {
+    return redirectWithClearedCookies(authError);
   }
 
   if (code) {
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
-      const failUrl = new URL("/login", origin);
-      failUrl.searchParams.set("error", "Supabase client is not configured.");
-      return NextResponse.redirect(failUrl);
+      return redirectWithClearedCookies("Supabase client is not configured.");
     }
 
     const { error } = await supabase.auth.exchangeCodeForSession(code);
@@ -33,13 +50,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL(nextPath, origin));
     }
 
-    const failUrl = new URL("/login", origin);
-    failUrl.searchParams.set(
-      "error",
-      error.message || "Email verification link expired or invalid."
+    return redirectWithClearedCookies(
+      error.message || "Google sign-in session could not be verified. Please try again."
     );
-    return NextResponse.redirect(failUrl);
   }
 
-  return NextResponse.redirect(new URL("/login?error=missing_auth_code", origin));
+  return redirectWithClearedCookies("missing_auth_code");
 }

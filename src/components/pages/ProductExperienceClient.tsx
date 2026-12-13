@@ -5,21 +5,25 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BloopProduct } from "@/data/products";
+import { BloopProduct, isProductOrderable, isVariantOrderable } from "@/data/products";
 import { useCart } from "@/components/cart/CartProvider";
 import { GoofyInteractiveDemos } from "@/components/pages/GoofyInteractiveDemos";
+import { MeetGoofyPlayground } from "@/components/pages/MeetGoofyPlayground";
+import { GoofyFeatureTour } from "@/components/pages/GoofyFeatureTour";
 import { KineticHeadingMask, RevealSection } from "@/components/ui/MotionPrimitives";
 
 export function ProductExperienceClient({ product }: { product: BloopProduct }) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
-  const { getSelectedVariant, setSelectedVariant, addToCart } = useCart();
+  const { getSelectedVariant, addToCart } = useCart();
 
   const selectedVariant = getSelectedVariant(product);
+  const isOrderable = isProductOrderable(product.availabilityStatus);
+  const canOrder = isOrderable && isVariantOrderable(selectedVariant);
   const [angleIndex, setAngleIndex] = useState(0);
   const [showVariantImage, setShowVariantImage] = useState(false);
   const [quantity, setQuantity] = useState(1);
-  const [addedNotice, setAddedNotice] = useState<string | null>(null);
+  const [addingCooldown, setAddingCooldown] = useState(false);
 
   const activeAngle = product.gallery[angleIndex] ?? product.gallery[0];
   const displayImage = showVariantImage
@@ -30,18 +34,25 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
     : activeAngle?.alt ?? product.heroAlt;
   const displayCaption = showVariantImage
     ? `${selectedVariant.name} — ${selectedVariant.finishNote}`
-    : activeAngle?.caption ?? `${product.name} studio concept`;
+    : activeAngle?.caption ?? product.name;
 
   const handleAdd = () => {
+    if (!canOrder || addingCooldown) return;
+    setAddingCooldown(true);
+    // CartProvider shows the "Added to cart" toast on success.
     addToCart(product, selectedVariant.id, quantity);
-    setAddedNotice(
-      `Added ${quantity} × ${product.name} (${selectedVariant.name}) to your ITZU cart.`
-    );
+    setTimeout(() => setAddingCooldown(false), 400);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, selectedVariant.id, quantity);
-    router.push("/cart");
+    if (!canOrder || addingCooldown) return;
+    setAddingCooldown(true);
+    const result = addToCart(product, selectedVariant.id, quantity);
+    if (result.ok) {
+      router.push("/cart");
+    } else {
+      setAddingCooldown(false);
+    }
   };
 
   return (
@@ -92,7 +103,9 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
                   href="#purchase"
                   className="inline-flex min-h-12 items-center justify-center bg-[#E87545] px-7 text-sm font-bold text-[#17212B] hover:opacity-90"
                 >
-                  Configure &amp; Add to Cart
+                  {isOrderable
+                    ? "Configure & Add to Cart"
+                    : "Coming soon — see colours"}
                 </a>
                 <a
                   href="#gallery"
@@ -112,7 +125,8 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
                       alt={product.heroAlt}
                       fill
                       priority
-                      sizes="(max-width: 1024px) 100vw, 50vw"
+                      quality={90}
+                      sizes="(max-width: 1024px) 100vw, 720px"
                       className="object-cover"
                     />
                   ) : (
@@ -137,7 +151,13 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
       </section>
 
       {/* 2. Interactive Goofy Feature Demonstrations */}
-      {product.interactiveExperienceKey === "goofy" && <GoofyInteractiveDemos />}
+      {product.interactiveExperienceKey === "goofy" && (
+        <>
+          <MeetGoofyPlayground />
+          <GoofyFeatureTour />
+          <GoofyInteractiveDemos />
+        </>
+      )}
 
       {/* 3. Multi-Angle Gallery & Purchase Controls */}
       <section
@@ -178,7 +198,8 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
                           src={displayImage}
                           alt={displayAlt}
                           fill
-                          sizes="(max-width: 1024px) 100vw, 58vw"
+                          quality={90}
+                          sizes="(max-width: 1024px) 100vw, 760px"
                           className="object-cover"
                         />
                       </motion.div>
@@ -228,7 +249,8 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
                             src={angle.image}
                             alt={angle.label}
                             fill
-                            sizes="180px"
+                            quality={85}
+                            sizes="(max-width: 640px) 45vw, 220px"
                             className="object-cover"
                           />
                         </div>
@@ -263,100 +285,84 @@ export function ProductExperienceClient({ product }: { product: BloopProduct }) 
                 </p>
               </div>
 
-              <fieldset className="mt-6">
-                <legend className="mb-3 font-[family-name:var(--font-mono)] text-xs tracking-[0.12em] text-[#68717A] uppercase">
-                  Select Finish —{" "}
-                  <span className="font-semibold text-[#17212B]">
-                    {selectedVariant.name}
-                  </span>
-                </legend>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {product.variants.map((variant) => {
-                    const selected = variant.id === selectedVariant.id;
-                    return (
+
+              {canOrder ? (
+                <>
+                  <div className="mt-6 flex items-center justify-between">
+                    <span className="font-[family-name:var(--font-mono)] text-xs tracking-[0.12em] text-[#68717A] uppercase">
+                      Quantity
+                    </span>
+                    <div className="flex items-center border border-[#DDD4C6] bg-[#FFFFFF]">
                       <button
-                        key={variant.id}
                         type="button"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          setSelectedVariant(product.slug, variant.id);
-                          setShowVariantImage(true);
-                        }}
-                        className={`flex min-h-11 items-center gap-2 border px-3 py-2 text-left text-xs font-semibold transition-colors ${
-                          selected
-                            ? "border-[#17212B] bg-[#17212B] text-[#FFFFFF]"
-                            : "border-[#DDD4C6] bg-[#FFFFFF] text-[#17212B] hover:border-[#E87545]"
-                        }`}
+                        aria-label="Decrease quantity"
+                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                        className="inline-flex h-11 w-11 items-center justify-center text-base font-semibold hover:bg-[#E8D9C5]"
                       >
-                        <span
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-white/40"
-                          style={{ backgroundColor: variant.swatchHex }}
-                        />
-                        <span className="truncate">{variant.shortName}</span>
+                        −
                       </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
+                      <span
+                        aria-live="polite"
+                        className="inline-flex min-w-10 items-center justify-center font-[family-name:var(--font-mono)] text-sm font-semibold"
+                      >
+                        {quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Increase quantity"
+                        onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                        className="inline-flex h-11 w-11 items-center justify-center text-base font-semibold hover:bg-[#E8D9C5]"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
 
-              <div className="mt-6 flex items-center justify-between">
-                <span className="font-[family-name:var(--font-mono)] text-xs tracking-[0.12em] text-[#68717A] uppercase">
-                  Quantity
-                </span>
-                <div className="flex items-center border border-[#DDD4C6] bg-[#FFFFFF]">
-                  <button
-                    type="button"
-                    aria-label="Decrease quantity"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="inline-flex h-11 w-11 items-center justify-center text-base font-semibold hover:bg-[#E8D9C5]"
-                  >
-                    −
-                  </button>
-                  <span
-                    aria-live="polite"
-                    className="inline-flex min-w-10 items-center justify-center font-[family-name:var(--font-mono)] text-sm font-semibold"
-                  >
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Increase quantity"
-                    onClick={() => setQuantity((q) => Math.min(10, q + 1))}
-                    className="inline-flex h-11 w-11 items-center justify-center text-base font-semibold hover:bg-[#E8D9C5]"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={handleAdd}
-                  className="inline-flex min-h-12 items-center justify-center border border-[#17212B] bg-[#FFFFFF] px-5 text-sm font-semibold text-[#17212B] hover:bg-[#17212B] hover:text-[#FFFFFF]"
-                >
-                  Add to Cart
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBuyNow}
-                  className="inline-flex min-h-12 items-center justify-center bg-[#E87545] px-5 text-sm font-bold text-[#17212B] hover:opacity-90"
-                >
-                  Buy Now
-                </button>
-              </div>
-
-              <div aria-live="polite" className="mt-3 min-h-5">
-                {addedNotice && (
-                  <p className="text-xs font-medium text-[#17212B]">
-                    {addedNotice}{" "}
-                    <Link href="/cart" className="font-semibold text-[#B84A1E] underline">
-                      View Cart →
-                    </Link>
+                  <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={addingCooldown}
+                      onClick={handleAdd}
+                      className="inline-flex min-h-12 items-center justify-center border border-[#17212B] bg-[#FFFFFF] px-5 text-sm font-semibold text-[#17212B] hover:bg-[#17212B] hover:text-[#FFFFFF] disabled:opacity-70"
+                    >
+                      Add to Cart
+                    </button>
+                    <button
+                      type="button"
+                      disabled={addingCooldown}
+                      onClick={handleBuyNow}
+                      className="inline-flex min-h-12 items-center justify-center bg-[#E87545] px-5 text-sm font-bold text-[#17212B] hover:opacity-90 disabled:opacity-70"
+                    >
+                      Buy Now
+                    </button>
+                  </div>
+                </>
+              ) : isOrderable ? null : (
+                <div className="mt-7 border border-[#B84A1E]/35 bg-[#FFFFFF] p-5">
+                  <p className="font-[family-name:var(--font-mono)] text-xs font-semibold tracking-[0.12em] text-[#B84A1E] uppercase">
+                    {product.availabilityStatus}
                   </p>
-                )}
-              </div>
+                  <p className="mt-2 text-sm leading-relaxed text-[#555E67]">
+                    {product.name} is not open for order requests yet. You can
+                    see every colour and photo while launch opens.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex min-h-11 cursor-not-allowed items-center justify-center border border-[#DDD4C6] bg-[#F5F1E9] px-5 text-xs font-semibold text-[#68717A]"
+                    >
+                      Coming Soon — Ordering Closed
+                    </button>
+                    <Link
+                      href="/support"
+                      className="inline-flex min-h-11 items-center justify-center border border-[#17212B] bg-[#FFFFFF] px-5 text-xs font-semibold text-[#17212B] hover:bg-[#17212B] hover:text-[#FFFFFF]"
+                    >
+                      Contact Support →
+                    </Link>
+                  </div>
+                </div>
+              )}
 
               <div className="mt-7 border-t border-[#DDD4C6] pt-5">
                 <p className="font-[family-name:var(--font-mono)] text-xs font-medium tracking-[0.12em] text-[#68717A] uppercase">

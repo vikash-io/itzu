@@ -19,21 +19,21 @@ export const COMPANY_NAV_CENTER: CompanyNavItem[] = [
 export const COMPANY_PHILOSOPHY_PILLARS: CompanyPillar[] = [
   {
     index: "01",
-    title: "Personality in physical form",
+    title: "Full of personality",
     description:
-      "Inspired by \"It's you,\" ITZU shapes compact electronics that feel personal on a desk or keyring—giving quiet digital tools unmistakable warmth.",
+      "ITZU comes from \"It's you.\" We make small gadgets that feel friendly and personal, on your desk or on your keys.",
   },
   {
     index: "02",
-    title: "Focused over bloated",
+    title: "Does a few things well",
     description:
-      "Every ITZU product centers on a clear set of everyday moments—your music, your photos, your rhythm—rather than chasing endless notification feeds.",
+      "Each product focuses on everyday moments like your music and your photos, not endless notifications.",
   },
   {
     index: "03",
-    title: "Honest materials & craft",
+    title: "Made with care",
     description:
-      "Chamfered metal, curved glass, and balanced proportions built to sit naturally alongside the objects you already carry.",
+      "Bright colours and friendly shapes that sit happily next to the things you already carry.",
   },
 ];
 
@@ -65,26 +65,25 @@ export const ITZU_FAQS: SupportFaq[] = [
   {
     id: "faq-goofy-1",
     productSlug: "goofy",
-    category: "GOOFY · CONNECTIVITY",
-    question: "How does Goofy connect to my phone?",
+    category: "GOOFY · SCREEN",
+    question: "What does GOOFY show on its screen?",
     answer:
-      "Goofy supports Bluetooth for phone music controls (play/pause, next, previous, and supported track info/artwork) and Wi-Fi for transferring photos to Goofy's stored photo frame.",
+      "Animated cartoon eyes that blink and react, plus the song you're playing with album art, a progress bar and what's up next.",
   },
   {
     id: "faq-goofy-2",
     productSlug: "goofy",
     category: "GOOFY · POWER",
-    question: "How is Goofy charged and how do I check battery?",
+    question: "How is GOOFY powered?",
     answer:
-      "Goofy includes a rechargeable battery topped up via its bottom USB-C port. Battery percentage is visible directly on screen, along with a low-battery warning before recharge.",
+      "GOOFY has a built-in rechargeable battery. Charging instructions come with every unit.",
   },
   {
     id: "faq-goofy-3",
     productSlug: "goofy",
-    category: "GOOFY · DISPLAY",
-    question: "Can I adjust screen brightness and change stored photos?",
-    answer:
-      "Yes—Goofy supports adjustable display brightness and lets you browse stored photos either via slideshow or by touching the display to change photos.",
+    category: "GOOFY · COLOURS",
+    question: "Which colours does GOOFY come in?",
+    answer: "GOOFY launches in orange, and more case colours are planned.",
   },
 ];
 

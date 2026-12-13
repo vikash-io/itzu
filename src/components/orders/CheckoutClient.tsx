@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { resolveCartProduct, useCart } from "@/components/cart/CartProvider";
 import { useCatalog } from "@/components/products/CatalogProvider";
-import { formatInrPrice } from "@/data/products";
+import { formatInrPrice, isProductOrderable } from "@/data/products";
 
 interface CheckoutClientProps {
   initialName: string;
@@ -157,7 +157,10 @@ export function CheckoutClient({
   );
 
   const hasUnavailableLine = resolvedLines.some(
-    (line) => line.missingInLiveCatalog || !line.isValidVariant
+    (line) =>
+      line.missingInLiveCatalog ||
+      !line.isValidVariant ||
+      !isProductOrderable(line.product.availabilityStatus)
   );
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -359,7 +362,7 @@ export function CheckoutClient({
             className="mt-8 flex flex-col justify-between gap-4 border border-[#B91C1C]/40 bg-[#FFFFFF] p-5 sm:flex-row sm:items-center"
           >
             <p className="text-sm font-medium text-[#B91C1C]">
-              {catalogError ?? "Unable to load live product pricing from Supabase."}
+              {catalogError ?? "Unable to load live product pricing right now."}
             </p>
             <button
               type="button"
@@ -757,8 +760,9 @@ export function CheckoutClient({
             </dl>
 
             <p className="mt-4 text-xs leading-relaxed text-[#68717A]">
-              Final unit prices and totals are calculated strictly on the
-              server from live Supabase catalog records upon submission.
+              Order totals are confirmed when your request is submitted. No
+              online payment is collected at this stage — our team will contact
+              you to confirm your order.
             </p>
           </aside>
         </div>

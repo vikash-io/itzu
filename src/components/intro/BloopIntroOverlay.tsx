@@ -1,25 +1,36 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import Image from "next/image";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ItzuBrandLogo } from "@/components/ui/BloopBrandLogo";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion, useMotionValue, useSpring } from "framer-motion";
+import { GoofyFace, type GoofyMood } from "@/components/ui/GoofyFace";
 
 export const ITZU_INTRO_STORAGE_KEY = "bloop_intro_seen_v1";
 export const BLOOP_INTRO_STORAGE_KEY = ITZU_INTRO_STORAGE_KEY;
 
 type IntroPhase = "checking" | "playing" | "exiting" | "done";
 
+// How long the intro plays before the "eyelids" open onto the homepage.
+// Keep the prepaint fallback in src/app/layout.tsx longer than this.
+const INTRO_HOLD_MS = 3300;
+const EXIT_DURATION_S = 0.95;
+const EXIT_SAFETY_MS = 1400;
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+const EASE_IN_OUT = [0.76, 0, 0.24, 1] as const;
+const LETTERS = ["I", "T", "Z", "U"];
+
 function markIntroSeen() {
   try {
     sessionStorage.setItem(ITZU_INTRO_STORAGE_KEY, "1");
   } catch {
-    // Ignore storage restriction errors cleanly
+    // Storage can be blocked (private mode); the intro simply replays next time.
   }
 }
 
-function clearPrepaintFlag() {
-  if (typeof document !== "undefined") {
+function setPrepaintFlag(active: boolean) {
+  if (typeof document === "undefined") return;
+  if (active) {
+    document.documentElement.setAttribute("data-bloop-intro", "active");
+  } else {
     document.documentElement.removeAttribute("data-bloop-intro");
   }
 }
@@ -37,19 +48,85 @@ function setShellInert(isInert: boolean) {
   }
 }
 
-function dispatchIntroComplete() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("itzu:intro-complete"));
-  }
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
+/**
+ * First-visit intro. GOOFY powers on from a single scan line, opens its eyes,
+ * looks around (then follows your cursor), the ITZU letters rise in, and the
+ * screen splits open like eyelids to reveal the homepage.
+ * Skippable by button, click/tap, or any key; skipped for reduced motion.
+ */
 export function BloopIntroOverlay() {
-  const framerReducedMotion = useReducedMotion();
-  const shouldReduceMotion = Boolean(framerReducedMotion);
   const [phase, setPhase] = useState<IntroPhase>("checking");
-  const autoExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [runId, setRunId] = useState(0);
+  const [eyesOpen, setEyesOpen] = useState(false);
+  const [mood, setMood] = useState<GoofyMood>("awake");
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const followPointerRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
+  const rawLookX = useMotionValue(0);
+  const rawLookY = useMotionValue(0);
+  const lookX = useSpring(rawLookX, { stiffness: 140, damping: 16 });
+  const lookY = useSpring(rawLookY, { stiffness: 140, damping: 16 });
+
+  const clearTimers = () => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  };
+
+  const later = (fn: () => void, ms: number) => {
+    timersRef.current.push(setTimeout(fn, ms));
+  };
+
+  const finish = useCallback(() => {
+    clearTimers();
+    followPointerRef.current = false;
+    setShellInert(false);
+    setPrepaintFlag(false);
+    setPhase("done");
+    window.dispatchEvent(new Event("itzu:intro-complete"));
+  }, []);
+
+  const startExit = useCallback(() => {
+    clearTimers();
+    followPointerRef.current = false;
+    setShellInert(false);
+    // Remove the prepaint curtain so the page shows through the opening lids.
+    setPrepaintFlag(false);
+    setMood("happy");
+    setPhase((prev) => (prev === "playing" ? "exiting" : prev));
+  }, []);
+
+  const play = useCallback(() => {
+    clearTimers();
+    setEyesOpen(false);
+    setMood("awake");
+    rawLookX.set(0);
+    rawLookY.set(0);
+    followPointerRef.current = false;
+    setRunId((id) => id + 1);
+    setPhase("playing");
+
+    // Scripted wake-up: open eyes, glance left/right, then follow the pointer.
+    later(() => setEyesOpen(true), 950);
+    later(() => rawLookX.set(-0.9), 1350);
+    later(() => rawLookX.set(0.9), 1750);
+    later(() => {
+      rawLookX.set(0);
+      followPointerRef.current = true;
+    }, 2150);
+    later(() => setMood("surprised"), 2350);
+    later(() => setMood("awake"), 2650);
+    later(startExit, INTRO_HOLD_MS);
+  }, [rawLookX, rawLookY, startExit]);
+
+  // Decide on mount whether the intro should run at all.
   useEffect(() => {
     let alreadySeen = false;
     try {
@@ -58,85 +135,65 @@ export function BloopIntroOverlay() {
       alreadySeen = false;
     }
 
-    if (alreadySeen) {
-      clearPrepaintFlag();
-      setShellInert(false);
-      const doneTimer = setTimeout(() => {
-        setPhase("done");
-        dispatchIntroComplete();
-      }, 0);
-      return () => clearTimeout(doneTimer);
-    }
+    const skip =
+      window.location.pathname !== "/" || alreadySeen || prefersReducedMotion();
 
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const startTimer = setTimeout(() => {
-      setPhase("playing");
+    const timer = setTimeout(() => {
+      if (skip) {
+        markIntroSeen();
+        finish();
+      } else {
+        play();
+      }
     }, 0);
 
-    // Uninterrupted cinematic launch pacing (~4.65s full sequence, ~1.4s reduced-motion)
-    const totalDurationMs = prefersReduced ? 1400 : 4650;
-    autoExitTimerRef.current = setTimeout(() => {
-      setShellInert(false);
-      setPhase((prev) => (prev === "playing" ? "exiting" : prev));
-    }, totalDurationMs);
-
     return () => {
-      clearTimeout(startTimer);
+      clearTimeout(timer);
+      clearTimers();
       setShellInert(false);
-      if (autoExitTimerRef.current) {
-        clearTimeout(autoExitTimerRef.current);
-        autoExitTimerRef.current = null;
-      }
     };
-  }, []);
+  }, [finish, play]);
 
+  // Side effects while playing: lock the page, take focus, listen for skip
+  // keys and let GOOFY's eyes follow the pointer.
   useEffect(() => {
     if (phase === "playing") {
       markIntroSeen();
       setShellInert(true);
-      const raf = requestAnimationFrame(() => {
-        clearPrepaintFlag();
-        dialogRef.current?.focus({ preventScroll: true });
-      });
-      return () => cancelAnimationFrame(raf);
-    }
-    if (phase === "exiting") {
-      setShellInert(false);
-      const settleTimer = setTimeout(() => {
-        clearPrepaintFlag();
-        setPhase("done");
-        dispatchIntroComplete();
-      }, 720);
-      return () => clearTimeout(settleTimer);
-    }
-    if (phase === "done") {
-      setShellInert(false);
-      clearPrepaintFlag();
-    }
-  }, [phase]);
+      setPrepaintFlag(true);
+      const raf = requestAnimationFrame(() =>
+        dialogRef.current?.focus({ preventScroll: true })
+      );
 
+      const onKey = () => startExit();
+      const onMove = (event: PointerEvent) => {
+        if (!followPointerRef.current) return;
+        rawLookX.set((event.clientX / window.innerWidth - 0.5) * 2);
+        rawLookY.set((event.clientY / window.innerHeight - 0.5) * 2);
+      };
+      window.addEventListener("keydown", onKey);
+      window.addEventListener("pointermove", onMove, { passive: true });
+      return () => {
+        cancelAnimationFrame(raf);
+        window.removeEventListener("keydown", onKey);
+        window.removeEventListener("pointermove", onMove);
+      };
+    }
+
+    if (phase === "exiting") {
+      // Fallback in case the exit animation's completion never fires
+      // (e.g. the tab is hidden mid-animation).
+      const safety = setTimeout(finish, EXIT_SAFETY_MS);
+      return () => clearTimeout(safety);
+    }
+  }, [phase, startExit, finish, rawLookX, rawLookY]);
+
+  // Footer "Replay intro" support.
   useEffect(() => {
     const handleReplay = () => {
-      try {
-        sessionStorage.removeItem(ITZU_INTRO_STORAGE_KEY);
-      } catch {
-        // Ignore storage errors
-      }
-      if (autoExitTimerRef.current) {
-        clearTimeout(autoExitTimerRef.current);
-        autoExitTimerRef.current = null;
-      }
-      const prefersReduced =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      setPhase("playing");
-      autoExitTimerRef.current = setTimeout(() => {
-        setShellInert(false);
-        setPhase((prev) => (prev === "playing" ? "exiting" : prev));
-      }, prefersReduced ? 1400 : 4650);
+      if (prefersReducedMotion()) return;
+      window.scrollTo({ top: 0 });
+      play();
     };
     window.addEventListener("bloop:replay-intro", handleReplay);
     window.addEventListener("itzu:replay-intro", handleReplay);
@@ -144,263 +201,197 @@ export function BloopIntroOverlay() {
       window.removeEventListener("bloop:replay-intro", handleReplay);
       window.removeEventListener("itzu:replay-intro", handleReplay);
     };
-  }, []);
+  }, [play]);
 
   if (phase === "done" || phase === "checking") {
     return null;
   }
 
+  const exiting = phase === "exiting";
+
   return (
-    <AnimatePresence
-      onExitComplete={() => {
-        setShellInert(false);
-        clearPrepaintFlag();
-        setPhase("done");
-        dispatchIntroComplete();
-      }}
+    <div
+      key={runId}
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="ITZU introduction"
+      onClick={startExit}
+      className={`fixed inset-0 z-[999] overflow-hidden text-[#F5F1E9] outline-none ${
+        exiting ? "pointer-events-none" : "cursor-pointer"
+      }`}
     >
-      {phase === "playing" && (
+      {/* Eyelids: two halves that part to reveal the homepage */}
+      {(["top", "bottom"] as const).map((half) => (
         <motion.div
-          ref={dialogRef}
-          tabIndex={-1}
-          key="itzu-studio-aperture-intro"
-          role="dialog"
-          aria-modal="true"
-          aria-label="ITZU companion studio introduction"
-          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
-          exit={
-            shouldReduceMotion
-              ? { opacity: 0, transition: { duration: 0.25, ease: "easeOut" } }
-              : {
-                  opacity: 0,
-                  scale: 1.07,
-                  transition: { duration: 0.72, ease: [0.22, 1, 0.36, 1] },
-                }
+          key={half}
+          aria-hidden="true"
+          initial={false}
+          animate={
+            exiting ? { y: half === "top" ? "-100%" : "100%" } : { y: "0%" }
           }
-          className="fixed inset-0 z-[999] flex flex-col items-center justify-between overflow-hidden bg-[#07090D] px-5 py-6 text-[#F5F1E9] outline-none sm:px-8 sm:py-9"
+          transition={{ duration: EXIT_DURATION_S, ease: EASE_IN_OUT }}
+          onAnimationComplete={() => {
+            if (exiting && half === "top") finish();
+          }}
+          className={`absolute inset-x-0 h-1/2 overflow-hidden bg-[#0C131A] ${
+            half === "top" ? "top-0" : "bottom-0"
+          }`}
         >
-          {/* Concept A: Studio Aperture Lighting & Optical Depth */}
-          <motion.div
-            aria-hidden="true"
-            initial={shouldReduceMotion ? false : { opacity: 0.25, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1.6, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle at 50% 42%, rgba(232, 117, 69, 0.2) 0%, rgba(23, 33, 43, 0.55) 36%, rgba(7, 9, 13, 0.98) 76%)",
-            }}
+          <div
+            className={`navy-grid absolute inset-x-0 h-[200%] opacity-60 ${
+              half === "top" ? "top-0" : "bottom-0"
+            }`}
           />
-
-          {/* Concentric Optical Calibration Rings */}
-          {!shouldReduceMotion && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 1.35 }}
-                animate={{ opacity: [0, 0.35, 0.16], scale: [1.35, 1, 0.96] }}
-                transition={{ duration: 2.8, ease: [0.22, 1, 0.36, 1] }}
-                className="h-[min(78vw,34rem)] w-[min(78vw,34rem)] rounded-full border border-[#E8D9C5]/15"
-              />
-              <motion.div
-                initial={{ opacity: 0, scale: 0.72 }}
-                animate={{ opacity: [0, 0.45, 0.2], scale: [0.72, 1.04, 1] }}
-                transition={{ duration: 2.4, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute h-[min(58vw,25rem)] w-[min(58vw,25rem)] rounded-full border border-[#E87545]/25"
-              />
-            </div>
-          )}
-
-          {/* Top Bar: Minimal Exhibition Stamp (No Skip Button) */}
+          {/* Glowing lid edge, visible as the halves part */}
           <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-20 flex w-full max-w-6xl items-center justify-center"
-          >
-            <span className="font-[family-name:var(--font-mono)] text-[10px] tracking-[0.26em] text-[#E8D9C5]/65 uppercase sm:text-[11px]">
-              ITZU // DIGITAL SHOWROOM · &ldquo;IT&apos;S YOU&rdquo;
-            </span>
-          </motion.div>
-
-          {/* Centerpiece: Camera Depth Entrance + Awakening Optical Gaze */}
-          <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center">
-            <motion.div
-              initial={
-                shouldReduceMotion
-                  ? false
-                  : { opacity: 0.15, scale: 0.74, y: 46 }
-              }
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
-              className="relative"
-            >
-              <motion.div
-                animate={
-                  shouldReduceMotion
-                    ? undefined
-                    : {
-                        y: [0, -7, 1, -5, 0],
-                        rotate: [0, -0.5, 0.4, -0.2, 0],
-                      }
-                }
-                transition={
-                  shouldReduceMotion
-                    ? undefined
-                    : {
-                        duration: 3.4,
-                        delay: 0.8,
-                        repeat: Infinity,
-                        ease: "easeInOut",
-                      }
-                }
-                className="relative aspect-square h-[min(42svh,16rem)] w-[min(42svh,16rem)] sm:h-[min(46svh,20rem)] sm:w-[min(46svh,20rem)] md:h-[min(48svh,21.5rem)] md:w-[min(48svh,21.5rem)]"
-              >
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-5 rounded-full bg-[#E87545]/25 blur-3xl"
-                />
-
-                {/* Feathered companion bot studio render */}
-                <div
-                  className="relative h-full w-full overflow-hidden rounded-full"
-                  style={{
-                    maskImage:
-                      "radial-gradient(closest-side, rgba(0,0,0,1) 66%, rgba(0,0,0,0.5) 83%, rgba(0,0,0,0) 100%)",
-                    WebkitMaskImage:
-                      "radial-gradient(closest-side, rgba(0,0,0,1) 66%, rgba(0,0,0,0.5) 83%, rgba(0,0,0,0) 100%)",
-                  }}
-                >
-                  <Image
-                    src="/renders/goofy-obsidian.jpg"
-                    alt="ITZU personal companion hardware waking inside the studio stage."
-                    fill
-                    loading="eager"
-                    sizes="(max-width: 640px) 256px, 344px"
-                    className="object-cover"
-                  />
-
-                  {/* Optical visor lens overlay */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute flex items-center justify-center overflow-hidden"
-                    style={{
-                      left: "34.2%",
-                      top: "38.2%",
-                      width: "24.2%",
-                      height: "22.2%",
-                      borderRadius: "28%",
-                      background:
-                        "radial-gradient(circle at 50% 48%, #070709 68%, rgba(7,7,9,0.94) 86%, rgba(7,7,9,0) 100%)",
-                    }}
-                  >
-                    {/* Expressive optical gaze: awaken blink -> glance left -> glance right -> eye lock on viewer */}
-                    <motion.div
-                      animate={
-                        shouldReduceMotion
-                          ? { x: 0, scaleY: 1, opacity: 1 }
-                          : {
-                              x: [0, 0, -10, -10, 10, 10, 0, 0, 0],
-                              scaleY: [0.06, 1, 1, 0.12, 1, 1, 1, 0.08, 1],
-                              opacity: [0.4, 1, 1, 1, 1, 1, 1, 1, 1],
-                            }
-                      }
-                      transition={
-                        shouldReduceMotion
-                          ? undefined
-                          : {
-                              duration: 3.1,
-                              delay: 0.7,
-                              times: [0, 0.14, 0.28, 0.4, 0.56, 0.72, 0.84, 0.92, 1],
-                              ease: "easeInOut",
-                            }
-                      }
-                      className="flex items-center gap-[16px] sm:gap-[20px]"
-                    >
-                      <span
-                        className="block h-[22px] w-[10px] rounded-full bg-gradient-to-b from-[#FFE0B5] to-[#E87545] sm:h-[27px] sm:w-[13px]"
-                        style={{
-                          boxShadow:
-                            "0 0 16px rgba(232,117,69,0.92), 0 0 32px rgba(255,179,107,0.48)",
-                        }}
-                      />
-                      <span
-                        className="block h-[22px] w-[10px] rounded-full bg-gradient-to-b from-[#FFE0B5] to-[#E87545] sm:h-[27px] sm:w-[13px]"
-                        style={{
-                          boxShadow:
-                            "0 0 16px rgba(232,117,69,0.92), 0 0 32px rgba(255,179,107,0.48)",
-                        }}
-                      />
-                    </motion.div>
-
-                    {/* Specular lens sweep */}
-                    <div
-                      className="pointer-events-none absolute inset-0 opacity-25"
-                      style={{
-                        background:
-                          "linear-gradient(125deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0) 48%)",
-                      }}
-                    />
-                  </div>
-                </div>
-              </motion.div>
-            </motion.div>
-
-            {/* Brand & Storytelling Reveal */}
-            <div className="mt-4 flex flex-col items-center text-center sm:mt-6">
-              <div className="overflow-hidden px-4 py-1.5">
-                <motion.div
-                  initial={shouldReduceMotion ? false : { y: "110%", opacity: 0 }}
-                  animate={{ y: "0%", opacity: 1 }}
-                  transition={{
-                    duration: 0.8,
-                    delay: shouldReduceMotion ? 0 : 1.15,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                >
-                  <ItzuBrandLogo surface="navy" size="lg" showSubtitle />
-                </motion.div>
-              </div>
-
-              <motion.p
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.72,
-                  delay: shouldReduceMotion ? 0 : 1.85,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="font-editorial mt-3 text-xl font-medium tracking-[-0.02em] text-[#F5F1E9] sm:text-2xl"
-              >
-                Built to feel like{" "}
-                <span className="text-[#E87545]">it&apos;s you.</span>
-              </motion.p>
-            </div>
-          </div>
-
-          {/* Bottom: Optical Progress Hairline */}
-          <div className="relative z-20 flex w-full max-w-xs flex-col items-center gap-2 sm:max-w-sm">
-            <div className="h-[2px] w-full overflow-hidden bg-[#F5F1E9]/15">
-              <motion.div
-                initial={shouldReduceMotion ? { scaleX: 1 } : { scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={
-                  shouldReduceMotion
-                    ? { duration: 0.25 }
-                    : { duration: 4.35, delay: 0.15, ease: [0.22, 1, 0.36, 1] }
-                }
-                style={{ transformOrigin: "0% 50%" }}
-                className="h-full w-full bg-[#E87545]"
-              />
-            </div>
-            <p className="font-[family-name:var(--font-mono)] text-[10px] tracking-[0.2em] text-[#E8D9C5]/60 uppercase">
-              Opening ITZU Experience
-            </p>
-          </div>
+            initial={false}
+            animate={{ opacity: exiting ? 1 : 0 }}
+            transition={{ duration: 0.2 }}
+            className={`absolute inset-x-0 h-[3px] bg-[#E87545] shadow-[0_0_24px_6px_rgba(232,117,69,0.65)] ${
+              half === "top" ? "bottom-0" : "top-0"
+            }`}
+          />
         </motion.div>
+      ))}
+
+      {/* Stage */}
+      <motion.div
+        initial={false}
+        animate={exiting ? { opacity: 0, scale: 1.25 } : { opacity: 1, scale: 1 }}
+        transition={{ duration: exiting ? 0.45 : 0.3, ease: EASE_OUT }}
+        className="absolute inset-0 flex flex-col items-center justify-center px-6"
+      >
+        {/* Warm pulsing glow */}
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: 0, scale: 0.4 }}
+          animate={{ opacity: [0, 1, 0.75, 1], scale: [0.4, 1, 0.94, 1] }}
+          transition={{ duration: 2.4, delay: 0.5, ease: "easeInOut" }}
+          className="pointer-events-none absolute h-[min(120vw,46rem)] w-[min(120vw,46rem)] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(232,117,69,0.30) 0%, rgba(232,117,69,0.10) 38%, rgba(12,19,26,0) 68%)",
+          }}
+        />
+
+        {/* Orbiting ring */}
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: 0, scale: 0.6, rotate: -90 }}
+          animate={{ opacity: 1, scale: 1, rotate: 270 }}
+          transition={{
+            opacity: { duration: 0.6, delay: 0.7 },
+            scale: { duration: 0.9, delay: 0.7, ease: EASE_OUT },
+            rotate: { duration: 6, delay: 0.7, ease: "linear" },
+          }}
+          className="pointer-events-none absolute h-[min(86vw,30rem)] w-[min(86vw,30rem)] rounded-full border border-dashed border-[#E87545]/25"
+        >
+          <span className="absolute top-0 left-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E87545] shadow-[0_0_14px_4px_rgba(232,117,69,0.6)]" />
+        </motion.div>
+
+        <div className="relative flex flex-col items-center text-center">
+          {/* Power-on scan line that becomes GOOFY */}
+          <div className="relative flex h-[clamp(9rem,34vw,13rem)] w-[clamp(14rem,56vw,21rem)] items-center justify-center">
+            <motion.div
+              aria-hidden="true"
+              initial={{ scaleX: 0, opacity: 1 }}
+              animate={{ scaleX: [0, 1, 1], opacity: [1, 1, 0] }}
+              transition={{ duration: 0.85, times: [0, 0.55, 1], ease: EASE_OUT }}
+              className="absolute h-[3px] w-full rounded-full bg-[#E87545] shadow-[0_0_20px_4px_rgba(232,117,69,0.7)]"
+            />
+            <motion.div
+              initial={{ scaleY: 0.02, scaleX: 0.9, opacity: 0 }}
+              animate={{ scaleY: 1, scaleX: 1, opacity: 1 }}
+              transition={{
+                scaleY: { type: "spring", stiffness: 260, damping: 18, delay: 0.45 },
+                scaleX: { duration: 0.5, delay: 0.45, ease: EASE_OUT },
+                opacity: { duration: 0.15, delay: 0.45 },
+              }}
+              className="h-full w-full drop-shadow-[0_30px_50px_rgba(0,0,0,0.55)]"
+            >
+              <GoofyFace
+                mood={mood}
+                eyesOpen={eyesOpen}
+                lookX={lookX}
+                lookY={lookY}
+                className="h-full w-full"
+              />
+            </motion.div>
+          </div>
+
+          {/* ITZU letters */}
+          <p
+            aria-label="ITZU"
+            className="font-editorial mt-6 flex overflow-hidden text-[clamp(3.25rem,13vw,6.5rem)] leading-none font-bold tracking-[0.18em] sm:mt-8"
+          >
+            {LETTERS.map((letter, i) => (
+              <motion.span
+                key={letter}
+                aria-hidden="true"
+                initial={{ y: "110%", opacity: 0, filter: "blur(10px)" }}
+                animate={{ y: "0%", opacity: 1, filter: "blur(0px)" }}
+                transition={{ duration: 0.7, delay: 1.05 + i * 0.09, ease: EASE_OUT }}
+                className="inline-block"
+              >
+                {letter}
+              </motion.span>
+            ))}
+          </p>
+
+          {/* Tagline */}
+          <motion.p
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 1.6, ease: EASE_OUT }}
+            className="mt-3 text-lg font-medium text-[#E8D9C5]/85 sm:text-2xl"
+          >
+            It&apos;s{" "}
+            <span className="relative inline-block font-semibold text-[#E87545]">
+              you.
+              <motion.span
+                aria-hidden="true"
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.5, delay: 2.0, ease: EASE_OUT }}
+                className="absolute -bottom-1 left-0 h-[2px] w-full origin-left bg-[#E87545]"
+              />
+            </span>
+          </motion.p>
+        </div>
+
+        {/* Progress bar */}
+        <div className="absolute inset-x-6 bottom-8 mx-auto flex max-w-md flex-col items-center gap-3 sm:bottom-10">
+          <div className="h-[2px] w-full overflow-hidden rounded-full bg-[#F5F1E9]/10">
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: INTRO_HOLD_MS / 1000, ease: "linear" }}
+              className="h-full w-full origin-left bg-[#E87545]"
+            />
+          </div>
+          <p className="font-[family-name:var(--font-mono)] text-[11px] tracking-[0.3em] text-[#F5F1E9]/45 uppercase">
+            Waking up GOOFY
+          </p>
+        </div>
+      </motion.div>
+
+      {!exiting && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            startExit();
+          }}
+          className="absolute top-5 right-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-[#F5F1E9]/20 bg-[#F5F1E9]/5 px-4 text-sm font-semibold text-[#F5F1E9] backdrop-blur-sm transition-colors hover:border-[#E87545] hover:bg-[#E87545] hover:text-[#17212B] sm:top-8 sm:right-8"
+        >
+          Skip
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor">
+            <path d="M3 3.5v9l6-4.5-6-4.5zm6.5 0v9h2v-9h-2z" />
+          </svg>
+        </button>
       )}
-    </AnimatePresence>
+    </div>
   );
 }

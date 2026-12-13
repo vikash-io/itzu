@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyCatalogChanged } from "@/components/products/CatalogProvider";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -579,6 +580,7 @@ export function ProductEditorClient({
         `Uploaded ${files.length} image${files.length > 1 ? "s" : ""} to Supabase Storage.`
       );
       router.refresh();
+      notifyCatalogChanged();
     }
   };
 
@@ -668,6 +670,7 @@ export function ProductEditorClient({
       );
       setStatusMessage("Image replaced cleanly in Supabase Storage.");
       router.refresh();
+      notifyCatalogChanged();
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to replace image."
@@ -744,6 +747,7 @@ export function ProductEditorClient({
       );
       setStatusMessage(successText);
       router.refresh();
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while updating media.");
     } finally {
@@ -790,6 +794,7 @@ export function ProductEditorClient({
       );
       setStatusMessage("Gallery display order updated.");
       router.refresh();
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while reordering gallery.");
     } finally {
@@ -835,6 +840,7 @@ export function ProductEditorClient({
         data.warning ?? "Deleted image from Supabase Storage and product_media."
       );
       router.refresh();
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while deleting image.");
     } finally {
@@ -1014,6 +1020,7 @@ export function ProductEditorClient({
 
         router.replace(`/admin/products/${createdId}?created=1`);
         router.refresh();
+        notifyCatalogChanged();
         return;
       }
 
@@ -1091,6 +1098,7 @@ export function ProductEditorClient({
         `Saved all fields for "${saved.name}" directly to Supabase public.products.`
       );
       router.refresh();
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while saving product.");
     } finally {
@@ -1119,6 +1127,7 @@ export function ProductEditorClient({
       }
       router.push("/admin?tab=products");
       router.refresh();
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while deleting product.");
     } finally {
@@ -2248,7 +2257,7 @@ export function ProductEditorClient({
                       />
                     </div>
 
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       <div className="flex items-center gap-2 border border-[#DDD4C6] bg-[#FFFFFF] px-2.5">
                         <input
                           type="color"
@@ -2305,6 +2314,29 @@ export function ProductEditorClient({
                         <option value="warm">Tone: Warm</option>
                         <option value="dark">Tone: Dark</option>
                         <option value="cool">Tone: Cool</option>
+                      </select>
+
+                      <select
+                        value={variant.availability ?? "available"}
+                        aria-label="Colour availability"
+                        onChange={(e) =>
+                          setVariants((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? {
+                                    ...item,
+                                    availability: e.target.value as
+                                      | "available"
+                                      | "on_request",
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-10 border border-[#DDD4C6] bg-[#FFFFFF] px-2 text-xs text-[#17212B]"
+                      >
+                        <option value="available">Available to order</option>
+                        <option value="on_request">On request only</option>
                       </select>
 
                       <select

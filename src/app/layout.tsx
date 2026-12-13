@@ -9,6 +9,7 @@ import { CatalogProvider } from "@/components/products/CatalogProvider";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { Navbar } from "@/components/sections/Navbar";
 import { Footer } from "@/components/sections/Footer";
+import { BackToTop } from "@/components/ui/BackToTop";
 
 const outfit = Outfit({
   variable: "--font-display",
@@ -29,7 +30,10 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://itzu.studio"),
+  metadataBase: new URL("https://itzuu.vercel.app"),
+  alternates: {
+    canonical: "/",
+  },
   title: {
     default: "ITZU — Personal Companion Hardware | It's You",
     template: "%s | ITZU",
@@ -38,16 +42,17 @@ export const metadata: Metadata = {
     "ITZU (\"It's you\") creates thoughtfully designed companion hardware that reflects your music, memories, and presence—starting with GOOFY.",
   openGraph: {
     type: "website",
+    url: "https://itzuu.vercel.app",
     siteName: "ITZU",
     title: "ITZU — Personal Companion Hardware | It's You",
     description:
       "Built around \"It's you.\" Discover ITZU hardware and our debut interactive companion GOOFY.",
     images: [
       {
-        url: "/renders/goofy-lifestyle.jpg",
-        width: 1200,
-        height: 900,
-        alt: "ITZU consumer hardware showcase featuring GOOFY.",
+        url: "/products/goofy/goofy-hero-keychain.jpg",
+        width: 1440,
+        height: 1080,
+        alt: "GOOFY by ITZU: an orange cat keychain with animated eyes.",
       },
     ],
   },
@@ -56,7 +61,7 @@ export const metadata: Metadata = {
     title: "ITZU — Personal Companion Hardware | It's You",
     description:
       "Built around \"It's you.\" Discover ITZU hardware and Product 01: GOOFY.",
-    images: ["/renders/goofy-lifestyle.jpg"],
+    images: ["/products/goofy/goofy-hero-keychain.jpg"],
   },
 };
 
@@ -66,7 +71,9 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const prepaintScript = `try{if(sessionStorage.getItem('bloop_intro_seen_v1')!=='1'){document.documentElement.setAttribute('data-bloop-intro','active')}}catch(e){}`;
+  // Hides the page until the intro mounts on a first visit to "/". The
+  // fallback timeout must outlast the intro (see INTRO_HOLD_MS).
+  const prepaintScript = `try{if(location.pathname==='/'&&sessionStorage.getItem('bloop_intro_seen_v1')!=='1'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.setAttribute('data-bloop-intro','active');setTimeout(function(){document.documentElement.removeAttribute('data-bloop-intro')},5000)}}catch(e){}`;
 
   return (
     <html
@@ -102,6 +109,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     {children}
                   </main>
                   <Footer />
+                  <BackToTop />
                 </div>
               </CartProvider>
             </CatalogProvider>

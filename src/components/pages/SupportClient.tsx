@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import { BLOOP_FAQS } from "@/data/bloop";
 import { useCatalog } from "@/components/products/CatalogProvider";
 
@@ -27,33 +27,14 @@ export function SupportClient() {
   const [selectedProduct, setSelectedProduct] = useState("general");
   const [topic, setTopic] = useState("General Enquiry");
   const [message, setMessage] = useState("");
+  // Hidden spam trap: real visitors never see or fill this field.
+  const [website, setWebsite] = useState("");
   const [nameInvalid, setNameInvalid] = useState(false);
   const [emailInvalid, setEmailInvalid] = useState(false);
   const [messageInvalid, setMessageInvalid] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [persistedToDb, setPersistedToDb] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [dbStatus, setDbStatus] = useState<"checking" | "connected" | "offline">(
-    "checking"
-  );
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/health/supabase")
-      .then((res) => res.json() as Promise<{ connected?: boolean }>)
-      .then((data) => {
-        if (!active) return;
-        setDbStatus(data.connected ? "connected" : "offline");
-      })
-      .catch(() => {
-        if (active) setDbStatus("offline");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const filteredFaqs = useMemo(() => {
     if (faqScope === "all") return BLOOP_FAQS;
     return BLOOP_FAQS.filter((f) => f.productSlug === faqScope);
@@ -96,6 +77,7 @@ export function SupportClient() {
           productSlug: selectedProduct,
           topic,
           message: message.trim(),
+          website,
         }),
       });
       const result = (await response.json()) as {
@@ -111,7 +93,6 @@ export function SupportClient() {
         return;
       }
 
-      setPersistedToDb(Boolean(result.persisted));
       setSubmitted(true);
     } catch {
       setSubmitError("Network error while reaching ITZU Support.");
@@ -159,27 +140,27 @@ export function SupportClient() {
 
             <div className="border border-[#DDD4C6] bg-[#F5F1E9] p-7">
               <p className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#B84A1E]">
-                02 // CONNECTIVITY
+                02 // ON SCREEN
               </p>
               <h2 className="font-editorial mt-3 text-2xl font-bold text-[#17212B]">
-                GOOFY Bluetooth &amp; Wi-Fi
+                Now playing &amp; up next
               </h2>
               <p className="prose-pretty mt-3 text-sm leading-relaxed text-[#555E67]">
-                Bluetooth handles music play/pause, skip, and track info; Wi-Fi transfers
-                photos from your phone onto GOOFY&apos;s photo frame.
+                GOOFY&apos;s screen shows the song you&apos;re playing, its album art and
+                what&apos;s up next. Setup details will come with your unit.
               </p>
             </div>
 
             <div className="border border-[#DDD4C6] bg-[#F5F1E9] p-7">
               <p className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#B84A1E]">
-                03 // CHARGING &amp; POWER
+                03 // BATTERY
               </p>
               <h2 className="font-editorial mt-3 text-2xl font-bold text-[#17212B]">
-                USB-C &amp; Battery Alerts
+                Rechargeable battery
               </h2>
               <p className="prose-pretty mt-3 text-sm leading-relaxed text-[#555E67]">
-                Recharge via the bottom USB-C port. Battery percentage and low-battery
-                warnings appear directly on the display.
+                GOOFY runs on a built-in rechargeable battery. Charging instructions are
+                included with every unit.
               </p>
             </div>
           </div>
@@ -295,25 +276,6 @@ export function SupportClient() {
                 <p className="font-[family-name:var(--font-mono)] text-xs font-medium tracking-[0.16em] text-[#B84A1E] uppercase">
                   Contact Form
                 </p>
-                {dbStatus !== "checking" && (
-                  <span
-                    className={`inline-flex items-center gap-1.5 border px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] font-medium tracking-[0.1em] uppercase ${
-                      dbStatus === "connected"
-                        ? "border-[#15803D]/30 bg-[#15803D]/5 text-[#15803D]"
-                        : "border-[#DDD4C6] bg-[#F5F1E9] text-[#68717A]"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        dbStatus === "connected" ? "bg-[#15803D]" : "bg-[#68717A]"
-                      }`}
-                    />
-                    {dbStatus === "connected"
-                      ? "Supabase Queue Connected"
-                      : "Preview Mode"}
-                  </span>
-                )}
               </div>
               <h2 className="font-editorial mt-2 text-2xl font-bold text-[#17212B]">
                 Reach ITZU Support
@@ -322,22 +284,18 @@ export function SupportClient() {
               {submitted ? (
                 <div className="mt-6 border border-[#17212B] bg-[#F5F1E9] p-6">
                   <p className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#B84A1E] uppercase">
-                    {persistedToDb ? "Saved to ITZU Support" : "Connected · Preview Logged"}
+                    Message sent
                   </p>
                   <p className="mt-2 text-base font-semibold text-[#17212B]">
-                    Thanks, {name}. Your {topic} request ({selectedProduct.toUpperCase()})
-                    has been noted.
+                    Thanks, {name}. We&apos;ve got your message about &ldquo;{topic}&rdquo;.
                   </p>
                   <p className="mt-2 text-sm text-[#555E67]">
-                    {persistedToDb
-                      ? "Your enquiry has been stored securely via Supabase."
-                      : "Supabase is connected, but the public.support_requests table is not created yet. Run supabase/schema.sql in your Supabase SQL Editor to store submissions."}
+                    We&apos;ll reply to {email} as soon as we can.
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setSubmitted(false);
-                      setPersistedToDb(false);
                       setSubmitError(null);
                       setName("");
                       setEmail("");
@@ -353,6 +311,22 @@ export function SupportClient() {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
+                  <div
+                    aria-hidden="true"
+                    className="absolute -left-[10000px] h-px w-px overflow-hidden"
+                  >
+                    <label>
+                      Leave this field empty
+                      <input
+                        type="text"
+                        name="website"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={website}
+                        onChange={(e) => setWebsite(e.target.value)}
+                      />
+                    </label>
+                  </div>
                   <div>
                     <label
                       htmlFor={productSelectId}
@@ -389,10 +363,9 @@ export function SupportClient() {
                       className="mt-2 min-h-11 w-full border border-[#C7BEB0] bg-[#F5F1E9] px-4 text-sm text-[#17212B]"
                     >
                       <option>General Enquiry</option>
-                      <option>Setup &amp; Pairing</option>
-                      <option>Bluetooth Music Controls</option>
-                      <option>Wi-Fi Photo Frame</option>
-                      <option>USB-C Charging &amp; Battery</option>
+                      <option>Setup</option>
+                      <option>Music screen</option>
+                      <option>Charging &amp; battery</option>
                     </select>
                   </div>
 

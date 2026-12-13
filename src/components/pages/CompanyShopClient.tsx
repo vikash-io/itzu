@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BloopProduct } from "@/data/products";
+import { BloopProduct, isProductOrderable, isVariantOrderable } from "@/data/products";
 import { useCart } from "@/components/cart/CartProvider";
 import { useCatalog } from "@/components/products/CatalogProvider";
 import {
@@ -18,14 +18,14 @@ type ToneFilter = "all" | "warm" | "dark" | "cool";
 function ShopProductCard({
   product,
   toneFilter,
-  onAdded,
 }: {
   product: BloopProduct;
   toneFilter: ToneFilter;
-  onAdded: (label: string) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
   const { getSelectedVariant, setSelectedVariant, addToCart } = useCart();
+  const isOrderable = isProductOrderable(product.availabilityStatus);
+  const [addingCooldown, setAddingCooldown] = useState(false);
 
   const matchingVariants = useMemo(() => {
     if (toneFilter === "all") return product.variants;
@@ -38,9 +38,12 @@ function ShopProductCard({
     matchingVariants[0];
 
   const handleAdd = () => {
+    if (!isOrderable || !isVariantOrderable(activeVariant) || addingCooldown) return;
+    setAddingCooldown(true);
     setSelectedVariant(product.slug, activeVariant.id);
+    // CartProvider shows the "Added to cart" toast on success.
     addToCart(product, activeVariant.id, 1);
-    onAdded(`${product.name} — ${activeVariant.name}`);
+    setTimeout(() => setAddingCooldown(false), 400);
   };
 
   return (
@@ -61,7 +64,8 @@ function ShopProductCard({
                   src={activeVariant.image}
                   alt={activeVariant.alt}
                   fill
-                  sizes="(max-width: 1024px) 100vw, 40vw"
+                  quality={90}
+                  sizes="(max-width: 1024px) 100vw, 560px"
                   className="object-cover"
                 />
               </motion.div>
@@ -103,48 +107,26 @@ function ShopProductCard({
           {product.shortDescription}
         </p>
 
-        {/* Product Variant Selector */}
-        {matchingVariants.length > 0 && (
-          <div className="mt-6">
-            <p className="mb-2.5 font-[family-name:var(--font-mono)] text-xs text-[#68717A] uppercase">
-              Finish — <span className="font-semibold text-[#17212B]">{activeVariant.name}</span>
-            </p>
-            <div className="flex flex-wrap gap-2.5">
-              {matchingVariants.map((variant) => {
-                const selected = variant.id === activeVariant.id;
-                return (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setSelectedVariant(product.slug, variant.id)}
-                    className={`inline-flex min-h-11 items-center gap-2 border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                      selected
-                        ? "border-[#17212B] bg-[#17212B] text-[#FFFFFF]"
-                        : "border-[#DDD4C6] bg-[#F5F1E9] text-[#17212B] hover:border-[#E87545]"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-3 w-3 rounded-full border border-white/40"
-                      style={{ backgroundColor: variant.swatchHex }}
-                    />
-                    <span>{variant.shortName}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         <div className="mt-7 flex flex-wrap gap-3 border-t border-[#DDD4C6] pt-6">
-          <button
-            type="button"
-            onClick={handleAdd}
-            className="inline-flex min-h-12 items-center justify-center bg-[#E87545] px-7 text-sm font-bold text-[#17212B] transition-opacity hover:opacity-90"
-          >
-            Add to Cart
-          </button>
+          {isOrderable && isVariantOrderable(activeVariant) ? (
+            <button
+              type="button"
+              disabled={addingCooldown}
+              onClick={handleAdd}
+              className="inline-flex min-h-12 items-center justify-center bg-[#E87545] px-7 text-sm font-bold text-[#17212B] transition-opacity hover:opacity-90 disabled:opacity-70"
+            >
+              Add to Cart
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="inline-flex min-h-12 cursor-not-allowed items-center justify-center border border-[#DDD4C6] bg-[#F5F1E9] px-7 text-sm font-semibold text-[#68717A]"
+            >
+              {isOrderable ? "Colour on request" : product.availabilityStatus}
+            </button>
+          )}
           <Link
             href={`/products/${product.slug}`}
             className="inline-flex min-h-12 items-center justify-center border border-[#17212B] px-7 text-sm font-semibold text-[#17212B] transition-colors hover:bg-[#17212B] hover:text-[#FFFFFF]"
@@ -166,7 +148,6 @@ export function CompanyShopClient() {
 
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [toneFilter, setToneFilter] = useState<ToneFilter>("all");
-  const [lastAdded, setLastAdded] = useState<string | null>(null);
 
   const visibleProducts = useMemo(() => {
     if (selectedCategory === "all") return products;
@@ -194,42 +175,44 @@ export function CompanyShopClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div
-              role="group"
-              aria-label="Filter by product category"
-              className="flex flex-wrap border border-[#DDD4C6] bg-[#FFFFFF]"
-            >
-              <button
-                type="button"
-                aria-pressed={selectedCategory === "all"}
-                onClick={() => setSelectedCategory("all")}
-                className={`min-h-10 px-3.5 py-2 text-xs font-semibold ${
-                  selectedCategory === "all"
-                    ? "bg-[#17212B] text-[#FFFFFF]"
-                    : "text-[#555E67] hover:text-[#17212B]"
-                }`}
+            {categories.length > 1 && (
+              <div
+                role="group"
+                aria-label="Filter by product category"
+                className="flex flex-wrap border border-[#DDD4C6] bg-[#FFFFFF]"
               >
-                All Categories
-              </button>
-              {categories.map((cat) => (
                 <button
-                  key={cat}
                   type="button"
-                  aria-pressed={selectedCategory === cat}
-                  onClick={() => setSelectedCategory(cat)}
+                  aria-pressed={selectedCategory === "all"}
+                  onClick={() => setSelectedCategory("all")}
                   className={`min-h-10 px-3.5 py-2 text-xs font-semibold ${
-                    selectedCategory === cat
+                    selectedCategory === "all"
                       ? "bg-[#17212B] text-[#FFFFFF]"
                       : "text-[#555E67] hover:text-[#17212B]"
                   }`}
                 >
-                  {cat}
+                  All Categories
                 </button>
-              ))}
-            </div>
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={selectedCategory === cat}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`min-h-10 px-3.5 py-2 text-xs font-semibold ${
+                      selectedCategory === cat
+                        ? "bg-[#17212B] text-[#FFFFFF]"
+                        : "text-[#555E67] hover:text-[#17212B]"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <label className="inline-flex min-h-10 items-center gap-2 border border-[#DDD4C6] bg-[#FFFFFF] px-3 py-2 text-xs font-semibold text-[#17212B] transition-colors focus-within:border-[#17212B]">
-              <span className="text-[#68717A]">Finish Tone:</span>
+              <span className="text-[#68717A]">Colour tone:</span>
               <select
                 value={toneFilter}
                 onChange={(e) => setToneFilter(e.target.value as ToneFilter)}
@@ -242,22 +225,6 @@ export function CompanyShopClient() {
               </select>
             </label>
           </div>
-        </div>
-
-        <div aria-live="polite" className="mt-4 min-h-6">
-          {lastAdded && (
-            <div className="flex items-center justify-between border border-[#17212B] bg-[#FFFFFF] px-4 py-3 text-sm">
-              <span>
-                Added <strong>{lastAdded}</strong> to your ITZU cart.
-              </span>
-              <Link
-                href="/cart"
-                className="font-semibold text-[#B84A1E] underline hover:text-[#17212B]"
-              >
-                View Cart →
-              </Link>
-            </div>
-          )}
         </div>
 
         <div className="mt-8 space-y-8">
@@ -281,7 +248,6 @@ export function CompanyShopClient() {
                 key={product.id}
                 product={product}
                 toneFilter={toneFilter}
-                onAdded={setLastAdded}
               />
             ))}
         </div>

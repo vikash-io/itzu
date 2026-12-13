@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   PRODUCT_SELECT_COLUMNS,
   groupMediaByProductId,
+  isProductOrderable,
+  isVariantOrderable,
   mapSupabaseProductRow,
   type ProductMediaRow,
   type SupabaseProductRow,
@@ -22,7 +24,6 @@ export const ORDER_ITEM_SELECT_COLUMNS =
 const ALLOWED_DB_AVAILABILITY = new Set([
   "Available",
   "Pre-Order",
-  "Coming Soon",
 ]);
 
 export interface RpcOrderItemPayload {
@@ -107,10 +108,18 @@ export async function resolveOrderItemsFromCatalog(
     }
 
     if (
-      rawRow.availability_status !== null &&
-      rawRow.availability_status !== undefined &&
-      !ALLOWED_DB_AVAILABILITY.has(rawRow.availability_status)
+      rawRow.availability_status === null ||
+      rawRow.availability_status === undefined ||
+      rawRow.availability_status === "Coming Soon"
     ) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"${rawRow.name}" is currently marked Coming Soon and is not available for order requests yet.`,
+      };
+    }
+
+    if (!ALLOWED_DB_AVAILABILITY.has(rawRow.availability_status)) {
       return {
         ok: false,
         status: 409,
@@ -122,6 +131,14 @@ export async function resolveOrderItemsFromCatalog(
       rawRow,
       mediaByProduct[rawRow.id] ?? []
     );
+
+    if (!isProductOrderable(mapped.availabilityStatus)) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"${mapped.name}" is currently marked ${mapped.availabilityStatus} and is not available for order requests yet.`,
+      };
+    }
 
     if (!Number.isFinite(mapped.price) || mapped.price < 0) {
       return {
@@ -138,7 +155,15 @@ export async function resolveOrderItemsFromCatalog(
       return {
         ok: false,
         status: 400,
-        error: `Selected finish "${reqItem.variantId}" is not valid for "${mapped.name}".`,
+        error: `Selected colour "${reqItem.variantId}" is not valid for "${mapped.name}".`,
+      };
+    }
+
+    if (!isVariantOrderable(matchedVariant)) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"${mapped.name}" in ${matchedVariant.name} is available on request only. Please choose another colour.`,
       };
     }
 

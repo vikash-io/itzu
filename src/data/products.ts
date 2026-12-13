@@ -40,6 +40,19 @@ export interface BloopProductVariant {
   swatchHex: string;
   image?: string;
   alt: string;
+  /**
+   * "available": can be added to the cart once the product is orderable.
+   * "on_request": shown as a colour customers can ask for, not orderable yet.
+   */
+  availability?: VariantAvailability;
+  /** True when the image is a digital colour preview, not a real photo. */
+  isPreview?: boolean;
+}
+
+export type VariantAvailability = "available" | "on_request";
+
+export function isVariantOrderable(variant: Pick<BloopProductVariant, "availability">) {
+  return variant.availability !== "on_request";
 }
 
 export interface ProductGalleryAngle {
@@ -147,6 +160,14 @@ function normalizeAvailabilityStatus(
   return fallback;
 }
 
+export function isProductOrderable(
+  availabilityStatus?: string | null
+): boolean {
+  return (
+    availabilityStatus === "Available" || availabilityStatus === "Pre-Order"
+  );
+}
+
 function parseStringList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   return value
@@ -225,12 +246,17 @@ function parseVariantList(
           : `${productName} in ${name} finish`;
 
       const resolvedImage = explicitImage ?? primaryImageUrl;
+      const availability: VariantAvailability =
+        obj.availability === "on_request" ? "on_request" : "available";
+      const isPreview = obj.isPreview === true;
 
       const variant: BloopProductVariant = {
         id,
         name,
         shortName,
         tone,
+        availability,
+        ...(isPreview ? { isPreview } : {}),
         finishNote,
         swatchHex,
         ...(resolvedImage ? { image: resolvedImage } : {}),
@@ -252,83 +278,76 @@ const PRODUCT_PRESENTATION_OVERRIDES: Record<string, ProductPresentationOverride
     skuPrefix: "ITZ-GFY-01",
     tagline: "A little device. A lot of personality.",
     shortDescription:
-      "A compact, robot-inspired interactive smart companion keychain featuring animated eyes, Bluetooth music controls, Wi-Fi photo frame, and everyday essentials.",
+      "A pocket-sized cat keychain with animated eyes and a 1.47-inch touch screen that shows the song you're playing and what's up next.",
     fullDescription:
-      "Designed by ITZU to live right on your keyring or desk, Goofy brings expressive presence into a compact portable enclosure without behaving like another notification screen.\n\nPair over Bluetooth for track controls and song details, send favourite snapshots from your phone over Wi-Fi, or simply tap the glass display to wake reactive animated eye expressions throughout the day.",
+      "Designed by ITZU to live on your keyring, Goofy is a little orange cat with big cartoon eyes. It glances around, blinks and reacts when you tap its touch screen.\n\nWhen music is playing, Goofy shows the song, the artist, the album art and what's up next in your queue, so your keys carry a tiny piece of your day.",
     highlights: [
       "Animated eyes with blinking, happy, sleeping, idle, and touch-reactive states",
-      "Bluetooth music playback controls with supported track metadata & album artwork",
-      "Phone-synced Wi-Fi photo frame with touch-to-advance slideshow",
-      "Built-in clock, date, battery percentage, low-battery warning & brightness control",
+      "Shows the song you're playing, with album art and a progress bar",
+      "Shows what's up next in your queue",
+      "Clips onto your keys with a metal keyring and chain",
+      "Launching in orange, with more case colours planned",
     ],
     category: "Smart Companions",
     availabilityStatus: "Coming Soon",
-    heroImage: "/renders/goofy-ivory-front.jpg",
+    heroImage: "/products/goofy/goofy-studio-front.jpg",
     heroAlt:
-      "3D concept render of Goofy Companion by ITZU in Deep Navy & Burnt Orange resting on a warm ivory pedestal.",
+      "GOOFY by ITZU hanging from a keyring: an orange cat-ear case with yellow cartoon eyes on its screen.",
     gallery: [
       {
         id: "front",
-        label: "Front View",
-        viewTag: "VIEW 01 // FRONT",
-        image: "/renders/goofy-ivory-front.jpg",
-        alt: "Front three-quarter view of GOOFY showing curved glass visor, animated optical eyes, brushed steel carabiner lug, and burnt orange side key.",
-        caption:
-          "Front three-quarter view — curved glass display, keychain loop, and tactile side key.",
+        label: "Front",
+        viewTag: "VIEW 00 // FRONT",
+        image: "/products/goofy/goofy-studio-front.jpg",
+        alt: "GOOFY from the front: an orange cat-ear case with yellow cartoon eyes on its screen.",
+        caption: "Orange cat-ear case, cream ear tips and a little heart in the corner.",
       },
       {
-        id: "back-side",
-        label: "Back & Side Views",
-        viewTag: "VIEW 02 // REAR & SIDE",
-        image: "/renders/goofy-back-side.jpg",
-        alt: "Rear and side profile views of GOOFY showing clean back casing, brushed steel loop, side button, and bottom USB-C port.",
-        caption:
-          "Rear enclosure and slim side profile showing chamfered seams, side button, and bottom USB-C port.",
+        id: "keychain",
+        label: "On your keys",
+        viewTag: "VIEW 01 // KEYCHAIN",
+        image: "/products/goofy/goofy-hero-keychain.jpg",
+        alt: "GOOFY hanging from a metal keyring and chain, its yellow eyes glancing to the side.",
+        caption: "Hangs from a keyring and chain, ready to go wherever your keys go.",
       },
       {
-        id: "macro",
-        label: "Display & Port Close-Up",
-        viewTag: "VIEW 03 // MACRO",
-        image: "/renders/goofy-macro.jpg",
-        alt: "Macro close-up of GOOFY showing curved glass bezel, knurled tactile side control, and recessed USB-C port.",
-        caption:
-          "Macro detail — knurled side control, recessed USB-C port, and chamfered enclosure tolerances.",
+        id: "eyes",
+        label: "Animated eyes",
+        viewTag: "VIEW 02 // FACE",
+        image: "/products/goofy/goofy-eyes-in-hand.jpg",
+        alt: "GOOFY held between two fingers, showing big yellow cartoon eyes looking up.",
+        caption: "Big cartoon eyes that look around and react.",
       },
       {
-        id: "lifestyle",
-        label: "Lifestyle Carry",
-        viewTag: "VIEW 04 // EVERYDAY CARRY",
-        image: "/renders/goofy-lifestyle.jpg",
-        alt: "Lifestyle concept render of GOOFY clipped onto metal keys with a sand lanyard on a warm ivory travertine table.",
-        caption:
-          "Everyday carry — clipped onto house keys alongside a woven fabric strap.",
+        id: "now-playing",
+        label: "Now playing",
+        viewTag: "VIEW 03 // MUSIC",
+        image: "/products/goofy/goofy-now-playing.jpg",
+        alt: "GOOFY in hand showing the song currently playing, with album art and a progress bar.",
+        caption: "Shows the song you're playing, with album art and progress.",
+      },
+      {
+        id: "up-next",
+        label: "Up next",
+        viewTag: "VIEW 04 // QUEUE",
+        image: "/products/goofy/goofy-up-next.jpg",
+        alt: "Close-up of GOOFY's screen listing the next songs in the queue.",
+        caption: "See what's coming up next in your queue.",
       },
     ],
     specifications: [
       { label: "Brand / Maker", value: "ITZU (Product 01)" },
       { label: "Category", value: "Smart Companions" },
-      { label: "Display", value: "Curved touch-responsive companion display" },
+      { label: "Display", value: "1.47-inch colour touch screen" },
+      { label: "Case", value: "Orange cat-ear case with heart detail" },
+      { label: "Colours", value: "Orange at launch, more colours planned" },
+      { label: "Inside", value: "ESP32-C6 board, rechargeable LiPo battery" },
       {
         label: "Companion Expressions",
         value: "Animated eyes (blinking, happy, sleeping, touch reactions, idle)",
       },
-      {
-        label: "Audio Control",
-        value:
-          "Bluetooth music controls (play/pause, next, previous, song info & artwork where supported)",
-      },
-      {
-        label: "Photo Frame",
-        value:
-          "Transfer photos from phone, stored photos, slideshow, touch to change",
-      },
-      {
-        label: "Everyday Essentials",
-        value:
-          "Clock, date, battery %, low-battery warning, adjustable display brightness",
-      },
-      { label: "Connectivity", value: "Wi-Fi and Bluetooth" },
-      { label: "Power & Charging", value: "Rechargeable battery via USB-C port" },
+      { label: "Music screen", value: "Now playing and up next, with album art" },
+      { label: "Power & Charging", value: "Rechargeable LiPo battery" },
     ],
     features: [
       {
@@ -339,75 +358,39 @@ const PRODUCT_PRESENTATION_OVERRIDES: Record<string, ProductPresentationOverride
       },
       {
         index: "02",
-        title: "Bluetooth Music Controller",
+        title: "See What's Playing",
         summary:
-          "Play/pause, next, and previous track controls with song info, artwork, and progress where supported.",
+          "The screen shows the current song with album art, a progress bar and playback controls.",
       },
       {
         index: "03",
-        title: "Phone-Synced Photo Frame",
-        summary:
-          "Transfer photos from a phone over Wi-Fi, view stored photos, run slideshows, and tap to change.",
+        title: "Know What's Up Next",
+        summary: "Glance at GOOFY to see the next songs in your queue.",
       },
       {
         index: "04",
-        title: "Everyday Essentials",
+        title: "Made For Your Keys",
         summary:
-          "Clock, date, battery percentage, low-battery warning, adjustable brightness, and USB-C recharge.",
+          "A pocket-sized cat-ear case on a metal keyring and chain, so GOOFY goes wherever you go.",
       },
     ],
     inTheBox: [
-      "GOOFY Smart Companion Unit (selected finish)",
-      "Integrated brushed metallic keychain carabiner",
-      "USB-C charging cable (planned inbox accessory)",
-      "Quick-start & pairing guide",
+      "GOOFY keychain (orange)",
+      "Metal keyring and chain",
     ],
     additionalInformation:
-      "Goofy Companion hardware and enclosure tolerances are currently in development. Baseline studio visuals represent industrial design concept renders.",
+      "Photos show a working GOOFY unit. Songs and album art on screen are examples.",
     variants: [
       {
-        id: "deep-navy",
-        name: "Deep Navy & Burnt Orange",
-        shortName: "Navy Orange",
+        id: "orange",
+        name: "Orange",
+        shortName: "Orange",
         tone: "warm",
-        finishNote:
-          "Matte deep navy enclosure with brushed steel keychain loop and burnt orange side button",
-        swatchHex: "#17212B",
-        image: "/renders/goofy-ivory-front.jpg",
-        alt: "GOOFY in Deep Navy and Burnt Orange finish on warm ivory.",
-      },
-      {
-        id: "obsidian-bronze",
-        name: "Obsidian & Brushed Bronze",
-        shortName: "Obsidian Bronze",
-        tone: "dark",
-        finishNote:
-          "Bead-blasted obsidian chassis paired with warm brushed bronze keychain hardware",
-        swatchHex: "#151518",
-        image: "/renders/goofy-obsidian.jpg",
-        alt: "GOOFY in Obsidian and Brushed Bronze finish.",
-      },
-      {
-        id: "champagne-titanium",
-        name: "Soft Sand Champagne",
-        shortName: "Sand Champagne",
-        tone: "warm",
-        finishNote:
-          "Satin warm sand metallic enclosure with brushed bronze carabiner lug",
-        swatchHex: "#C9B08E",
-        image: "/renders/goofy-champagne.jpg",
-        alt: "GOOFY in Soft Sand Champagne finish.",
-      },
-      {
-        id: "graphite-slate",
-        name: "Slate Titanium",
-        shortName: "Slate Titanium",
-        tone: "cool",
-        finishNote:
-          "Anodized slate gunmetal housing with brushed silver-titanium hardware",
-        swatchHex: "#34373E",
-        image: "/renders/goofy-graphite.jpg",
-        alt: "GOOFY in Slate Titanium finish.",
+        finishNote: "Bright orange cat-ear case with cream ear tips and a heart in the corner",
+        swatchHex: "#F26A1B",
+        image: "/products/goofy/goofy-hero-keychain.jpg",
+        alt: "GOOFY in orange, hanging from a keyring.",
+        availability: "available",
       },
     ],
     interactiveExperienceKey: "goofy",
@@ -585,6 +568,7 @@ export function mapSupabaseProductRow(
             swatchHex: "#17212B",
             image: primaryMedia?.public_url,
             alt: fallbackAlt,
+            availability: "available" as const,
           },
         ];
 

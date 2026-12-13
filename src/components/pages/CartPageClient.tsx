@@ -5,11 +5,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { resolveCartProduct, useCart } from "@/components/cart/CartProvider";
 import { useCatalog } from "@/components/products/CatalogProvider";
-import { formatInrPrice } from "@/data/products";
+import { formatInrPrice, isProductOrderable } from "@/data/products";
 
 export function CartPageClient() {
   const { items, totalCount, updateQuantity, removeItem, clearCart } = useCart();
   const { products } = useCatalog();
+
+  const hasUnavailableItems = items.some((item) => {
+    const { product } = resolveCartProduct(item, products);
+    return !isProductOrderable(product.availabilityStatus);
+  });
 
   const subtotalAmount = items.reduce((sum, item) => {
     const { product } = resolveCartProduct(item, products);
@@ -183,12 +188,22 @@ export function CartPageClient() {
                 </div>
               </dl>
 
-              <Link
-                href="/checkout"
-                className="mt-6 inline-flex min-h-12 w-full items-center justify-center bg-[#E87545] px-6 text-sm font-bold text-[#17212B] transition-opacity hover:opacity-90"
-              >
-                Proceed to Order Request
-              </Link>
+              {hasUnavailableItems ? (
+                <div
+                  role="alert"
+                  className="mt-6 border border-[#B91C1C]/40 bg-[#B91C1C]/5 p-4 text-xs leading-relaxed text-[#B91C1C]"
+                >
+                  One or more items in your cart are marked Coming Soon or
+                  unavailable. Remove them to proceed with an order request.
+                </div>
+              ) : (
+                <Link
+                  href="/checkout"
+                  className="mt-6 inline-flex min-h-12 w-full items-center justify-center bg-[#E87545] px-6 text-sm font-bold text-[#17212B] transition-opacity hover:opacity-90"
+                >
+                  Proceed to Order Request
+                </Link>
+              )}
 
               <div className="mt-4 flex items-center justify-between text-xs text-[#68717A]">
                 <span>No payment charged online.</span>

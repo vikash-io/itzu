@@ -45,6 +45,23 @@ body {
   text-align: start;
 }
 
+/* Keep in-page anchor targets clear of the sticky header */
+:where(section[id], [id="contact"], [id="main-content"]) {
+  scroll-margin-top: 5rem;
+}
+
+/* Tactile press feedback on buttons and button-style links */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(:disabled), a.inline-flex, summary):active {
+    scale: 0.97;
+  }
+}
+
+/* Remove the grey tap flash on mobile; focus rings still show for keyboards */
+:where(a, button, summary, [role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+}
+
 :where(a:any-link, button, summary, [role="button"], input[type="range"]) {
   cursor: pointer;
 }
@@ -236,6 +253,6 @@ html[data-bloop-intro="active"] .bloop-prepaint-curtain {
   inset: 0;
   z-index: 998;
   display: block;
-  background-color: #07090d;
+  background-color: #0c131a;
   pointer-events: none;
 }

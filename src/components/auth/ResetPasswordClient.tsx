@@ -124,11 +124,11 @@ export function ResetPasswordClient() {
           ) : sessionReady === false ? (
             <div role="alert" className="space-y-4">
               <p className="font-[family-name:var(--font-mono)] text-xs font-semibold text-[#B91C1C] uppercase">
-                Recovery Session Required
+                Link expired
               </p>
               <p className="text-sm text-[#555E67]">
-                This link requires a valid Supabase password recovery session. Request a
-                fresh recovery link below.
+                This reset link has expired or was already used. Request a new one
+                below.
               </p>
               <Link
                 href="/forgot-password"

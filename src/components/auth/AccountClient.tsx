@@ -9,13 +9,11 @@ import { useAuth } from "@/components/auth/AuthProvider";
 interface AccountClientProps {
   initialProfile: UserProfile | null;
   userEmail: string;
-  userId: string;
 }
 
 export function AccountClient({
   initialProfile,
   userEmail,
-  userId,
 }: AccountClientProps) {
   const router = useRouter();
   const { signOut, refreshAuth } = useAuth();
@@ -97,10 +95,7 @@ export function AccountClient({
               {profile?.full_name?.trim() || "Your Account"}
             </h1>
             <p className="mt-2 font-[family-name:var(--font-mono)] text-xs text-[#68717A]">
-              {userEmail} · ROLE:{" "}
-              <span className="font-semibold text-[#17212B] uppercase">
-                {displayRole}
-              </span>
+              {userEmail}
             </p>
           </div>
 
@@ -206,23 +201,15 @@ export function AccountClient({
 
           <aside className="space-y-6 border border-[#DDD4C6] bg-[#FFFFFF] p-6 sm:p-8 md:col-span-5">
             <h2 className="font-editorial text-xl font-bold text-[#17212B]">
-              Session &amp; Security
+              Account Overview
             </h2>
             <dl className="space-y-3 border-y border-[#DDD4C6] py-4 text-xs">
               <div>
                 <dt className="font-[family-name:var(--font-mono)] text-[#68717A] uppercase">
-                  User ID
+                  Sign-In Method
                 </dt>
-                <dd className="mt-1 break-all font-[family-name:var(--font-mono)] text-[#17212B]">
-                  {userId}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-[family-name:var(--font-mono)] text-[#68717A] uppercase">
-                  Account Role
-                </dt>
-                <dd className="mt-1 font-semibold text-[#B84A1E] uppercase">
-                  {displayRole}
+                <dd className="mt-1 font-medium text-[#17212B]">
+                  Google Account
                 </dd>
               </div>
               {profile?.created_at && (
@@ -243,12 +230,6 @@ export function AccountClient({
                 className="block font-semibold text-[#17212B] underline decoration-[#E87545] decoration-2 underline-offset-4 hover:text-[#B84A1E]"
               >
                 My Order Requests →
-              </Link>
-              <Link
-                href="/reset-password"
-                className="block font-semibold text-[#17212B] underline decoration-[#E87545] decoration-2 underline-offset-4 hover:text-[#B84A1E]"
-              >
-                Change password →
               </Link>
               <Link href="/shop" className="block text-[#555E67] hover:text-[#17212B]">
                 Return to ITZU Shop →

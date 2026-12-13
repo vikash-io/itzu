@@ -16,7 +16,7 @@ export function CatalogLoadingState({ surface = "white" }: StateProps) {
     <div
       role="status"
       aria-live="polite"
-      aria-label="Loading ITZU products from Supabase"
+      aria-label="Loading ITZU products"
       className={`grid grid-cols-1 items-center gap-8 border p-6 sm:p-10 lg:grid-cols-12 ${borderClass} ${cardBgClass}`}
     >
       <div className={`aspect-square w-full animate-pulse lg:col-span-6 ${pulseClass}`} />
@@ -63,8 +63,7 @@ export function CatalogEmptyState({
           isNavy ? "text-[#E8D9C5]/80" : "text-[#555E67]"
         }`}
       >
-        No product records were returned from the live ITZU catalogue. Add products to{" "}
-        <code>public.products</code> in Supabase to populate this storefront.
+        New ITZU products are on the way. Check back soon.
       </p>
       {onRetry && (
         <button
@@ -104,7 +103,7 @@ export function CatalogErrorState({
           isNavy ? "text-[#FCA5A5]" : "text-[#B91C1C]"
         }`}
       >
-        Catalogue Connection Error
+        Connection problem
       </p>
       <h3 className="font-editorial mt-2 text-2xl font-bold">
         Unable to load ITZU products
@@ -114,7 +113,8 @@ export function CatalogErrorState({
           isNavy ? "text-[#E8D9C5]/85" : "text-[#555E67]"
         }`}
       >
-        {message || "Could not fetch products from Supabase."}
+        Please check your internet connection and try again.
+        {process.env.NODE_ENV === "development" && message ? ` (${message})` : ""}
       </p>
       {onRetry && (
         <button

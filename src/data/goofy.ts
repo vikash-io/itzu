@@ -48,7 +48,7 @@ export const EXPRESSION_STATES: ExpressionState[] = [
     label: "Happy",
     code: "02 // DELIGHTED",
     description:
-      "Warm curved optical arcs when you pick Goofy up or wake the companion display.",
+      "Happy curved eyes when you pick Goofy up or wake its screen.",
     triggerLabel: "Wake / Greet",
   },
   {
@@ -64,7 +64,7 @@ export const EXPRESSION_STATES: ExpressionState[] = [
     label: "Touch Reaction",
     code: "04 // RESPONSIVE",
     description:
-      "Immediate visual response when tapping directly on the front glass visor.",
+      "Reacts straight away when you tap its touch screen.",
     triggerLabel: "Tap display",
   },
   {
@@ -110,64 +110,4 @@ export const MUSIC_TRACKS: MusicTrack[] = [
   },
 ];
 
-export const PHOTO_FRAME_ITEMS: PhotoFrameItem[] = [
-  {
-    id: "pf-1",
-    title: "Warm Horizon",
-    sourceNote: "Transferred from phone via Wi-Fi companion sync",
-    palette: ["#17212B", "#E87545", "#F5F1E9"],
-    motif: "horizon",
-  },
-  {
-    id: "pf-2",
-    title: "Sandstone Orbit",
-    sourceNote: "Stored locally on Goofy",
-    palette: ["#25303C", "#E8D9C5", "#E87545"],
-    motif: "orbit",
-  },
-  {
-    id: "pf-3",
-    title: "Ivory Arch",
-    sourceNote: "Touch screen to advance stored photo",
-    palette: ["#17212B", "#68717A", "#F5F1E9"],
-    motif: "arch",
-  },
-];
 
-export const EVERYDAY_ESSENTIALS: EssentialSpec[] = [
-  {
-    number: "01",
-    title: "Clock & Date",
-    summary: "Clear everyday timekeeping",
-    detail:
-      "Switch cleanly to a high-contrast clock and date view whenever Goofy rests on your desk.",
-  },
-  {
-    number: "02",
-    title: "Battery & Low-Battery Warning",
-    summary: "Percentage readout + alert",
-    detail:
-      "Check remaining battery percentage at a glance, with a timely low-battery alert before recharge.",
-  },
-  {
-    number: "03",
-    title: "Adjustable Display Brightness",
-    summary: "Tune for daylight or night",
-    detail:
-      "Step brightness up for outdoor commutes or dim down softly for evening desks.",
-  },
-  {
-    number: "04",
-    title: "Rechargeable Battery",
-    summary: "USB-C top-up",
-    detail:
-      "Built-in rechargeable cell powered via the recessed bottom USB-C charging port.",
-  },
-  {
-    number: "05",
-    title: "Wi-Fi & Bluetooth",
-    summary: "Dual wireless connection",
-    detail:
-      "Bluetooth connects to your phone for music controls; Wi-Fi enables transferring photos to Goofy.",
-  },
-];

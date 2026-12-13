@@ -15,7 +15,6 @@ async function ProtectedAccountContent() {
     <AccountClient
       initialProfile={profile}
       userEmail={profile?.email || user.email || ""}
-      userId={user.id}
     />
   );
 }

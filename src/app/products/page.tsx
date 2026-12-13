@@ -7,7 +7,7 @@ import { ProductsCatalogueClient } from "@/components/pages/ProductsCatalogueCli
 export const metadata: Metadata = {
   title: "Products",
   description:
-    "Explore the ITZU product catalogue sourced live from our hardware database, including Goofy Companion and upcoming releases.",
+    "Explore the ITZU product catalogue sourced live from our hardware database, including GOOFY and upcoming releases.",
 };
 
 async function ProductsGate() {

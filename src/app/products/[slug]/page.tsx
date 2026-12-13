@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireAuthenticatedUser } from "@/lib/auth/server";
+import { fetchProductBySlugServer } from "@/lib/products/server";
 import { ProductExperienceLoader } from "@/components/pages/ProductExperienceLoader";
 
 export function generateStaticParams() {
@@ -11,7 +12,7 @@ export async function generateMetadata({
   params,
 }: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const label = slug === "goofy" ? "Goofy Companion" : slug.replace(/-/g, " ");
+  const label = slug === "goofy" ? "GOOFY" : slug.replace(/-/g, " ");
   return {
     title: `${label} — Product`,
     description: `Explore ${label} by ITZU, fetched live from our hardware catalogue.`,
@@ -24,8 +25,11 @@ async function ProductSlugContent({
   params: PageProps<"/products/[slug]">["params"];
 }) {
   const { slug } = await params;
-  await requireAuthenticatedUser(`/products/${slug}`);
-  return <ProductExperienceLoader slug={slug} />;
+  const [, initialProduct] = await Promise.all([
+    requireAuthenticatedUser(`/products/${slug}`),
+    fetchProductBySlugServer(slug),
+  ]);
+  return <ProductExperienceLoader slug={slug} initialProduct={initialProduct} />;
 }
 
 export default function ProductSlugPage({

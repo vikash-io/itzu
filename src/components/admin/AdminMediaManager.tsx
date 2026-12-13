@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyCatalogChanged } from "@/components/products/CatalogProvider";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type BloopProduct,
@@ -366,6 +367,7 @@ export function AdminMediaManager({
       });
       commitMediaList(next);
       setNotice(successText);
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while updating media.");
     } finally {
@@ -412,6 +414,7 @@ export function AdminMediaManager({
       }
       commitMediaList(data.media);
       setNotice("Gallery display order updated.");
+      notifyCatalogChanged();
     } catch {
       setErrorMessage("Network error while updating gallery order.");
     } finally {

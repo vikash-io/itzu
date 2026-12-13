@@ -153,6 +153,8 @@ function sanitizeVariantsArray(
       swatchHex,
       ...(safeImage ? { image: safeImage } : {}),
       alt,
+      availability: obj.availability === "on_request" ? "on_request" : "available",
+      ...(obj.isPreview === true ? { isPreview: true } : {}),
     });
   }
   return results;

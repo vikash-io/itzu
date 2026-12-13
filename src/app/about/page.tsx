@@ -14,7 +14,7 @@ export default function AboutBloopPage() {
   return (
     <div className="bg-[#F5F1E9] text-[#17212B]">
       {/* Company Introduction */}
-      <section className="border-b border-[#DDD4C6] py-14 sm:py-24">
+      <section className="border-b border-[#DDD4C6] py-10 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-6">
@@ -45,8 +45,8 @@ export default function AboutBloopPage() {
               <figure>
                 <div className="editorial-frame relative aspect-video w-full overflow-hidden border border-[#DDD4C6] bg-[#FFFFFF]">
                   <Image
-                    src="/renders/goofy-macro.jpg"
-                    alt="Macro industrial design study of ITZU hardware showing chamfered anodized metal and tactile side control."
+                    src="/products/goofy/goofy-up-next.jpg"
+                    alt="Close-up of GOOFY's screen listing the next songs in the queue."
                     fill
                     priority
                     sizes="(max-width: 1024px) 100vw, 50vw"
@@ -54,7 +54,7 @@ export default function AboutBloopPage() {
                   />
                 </div>
                 <figcaption className="mt-3 font-[family-name:var(--font-mono)] text-[11px] tracking-[0.12em] text-[#68717A] uppercase">
-                  ITZU Hardware Craft · Pre-Production Concept Study
+                  GOOFY · Our first product
                 </figcaption>
               </figure>
             </div>
@@ -63,7 +63,7 @@ export default function AboutBloopPage() {
       </section>
 
       {/* Design Approach & Philosophy */}
-      <section className="border-b border-[#DDD4C6] bg-[#FFFFFF] py-20 sm:py-24">
+      <section className="border-b border-[#DDD4C6] bg-[#FFFFFF] py-12 sm:py-20 lg:py-24">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
           <RevealSection>
             <div className="max-w-2xl">
@@ -95,14 +95,14 @@ export default function AboutBloopPage() {
       </section>
 
       {/* Future Vision & Closing Visual */}
-      <section className="bg-[#E8D9C5] py-20 sm:py-28">
+      <section className="bg-[#E8D9C5] py-12 sm:py-20 lg:py-28">
         <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <div className="editorial-frame relative aspect-[16/10] w-full overflow-hidden border border-[#CDBEAA] bg-[#F5F1E9]">
                 <Image
-                  src="/renders/goofy-lifestyle.jpg"
-                  alt="ITZU everyday carry concept visual on warm ivory travertine."
+                  src="/products/goofy/goofy-hero-keychain.jpg"
+                  alt="GOOFY hanging from a keyring, ready to carry every day."
                   fill
                   sizes="(max-width: 1024px) 100vw, 58vw"
                   className="object-cover"

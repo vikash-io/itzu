@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "@/lib/supabase/env";
+import { clearStaleSupabaseAuthCookies } from "@/lib/supabase/cookies";
 
 const PROTECTED_ROUTE_PREFIXES = [
   "/products",
@@ -47,6 +48,17 @@ export async function proxy(request: NextRequest) {
   // Verify JWT claims and refresh session cookies before protected route checks
   const { data } = await supabase.auth.getClaims();
   const hasSession = Boolean(data?.claims);
+  const isHttps =
+    request.nextUrl.protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https";
+
+  if (!hasSession) {
+    // Clean up stale/invalid session tokens without touching active PKCE verifiers
+    clearStaleSupabaseAuthCookies(request.cookies.getAll(), supabaseResponse, {
+      includeCodeVerifier: false,
+      isHttps,
+    });
+  }
 
   const { pathname, search } = request.nextUrl;
   const requiresAuth = PROTECTED_ROUTE_PREFIXES.some(
@@ -58,7 +70,12 @@ export async function proxy(request: NextRequest) {
     loginUrl.pathname = "/login";
     loginUrl.search = "";
     loginUrl.searchParams.set("next", search ? `${pathname}${search}` : pathname);
-    return NextResponse.redirect(loginUrl);
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    clearStaleSupabaseAuthCookies(request.cookies.getAll(), redirectResponse, {
+      includeCodeVerifier: false,
+      isHttps,
+    });
+    return redirectResponse;
   }
 
   return supabaseResponse;
@@ -66,6 +83,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|webm)$).*)",
   ],
 };
