@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/server";
 import { sanitizeMultiline, sanitizeSingleLine } from "@/lib/orders/types";
@@ -23,23 +23,71 @@ interface SubmitSupportRpcRow {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SLUG_PATTERN = /^[a-z0-9-]{1,64}$/;
 
+const MAX_BODY_BYTES = 16 * 1024;
+
 /**
- * Best-effort client IP. On Vercel, x-forwarded-for is set by the platform and
- * its first entry is the visitor. Only a salted SHA-256 of it is stored.
+ * The visitor's IP, taken only from headers our hosting platform sets.
+ *
+ * - On Vercel, x-real-ip is set by the platform and overwrites any value the
+ *   client sent, so it can be trusted.
+ * - Elsewhere, only the LAST x-forwarded-for entry is used: it is the one
+ *   appended by the nearest proxy. Earlier entries are client-controlled.
+ * - With neither, every request shares one "unknown" bucket, which errs on
+ *   the side of rate-limiting rather than letting traffic through.
+ *
+ * The client never supplies the IP or the hash; nothing from the request body
+ * is used here.
  */
-function senderKeyFor(request: NextRequest): string {
+function trustedClientIp(request: NextRequest): string {
+  if (process.env.VERCEL) {
+    const realIp = request.headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
   const forwarded = request.headers.get("x-forwarded-for");
-  const ip =
-    forwarded?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "unknown";
-  return createHash("sha256").update(`itzu-support:${ip}`).digest("hex");
+  if (forwarded) {
+    const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
+    const last = parts[parts.length - 1];
+    if (last) return last;
+  }
+  return "unknown";
+}
+
+/**
+ * 64-char lowercase hex HMAC-SHA-256 of the IP. Keyed with a server secret so
+ * the stored value can't be reversed by hashing every possible IPv4 address.
+ * Set SUPPORT_SENDER_HASH_SECRET; the service-role key (also server-only) is
+ * the fallback so a missing variable doesn't break the form.
+ */
+function senderKeyFor(request: NextRequest): string | null {
+  const secret =
+    process.env.SUPPORT_SENDER_HASH_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!secret) return null;
+  return createHmac("sha256", secret)
+    .update(`itzu-support:${trustedClientIp(request)}`)
+    .digest("hex");
 }
 
 export async function POST(request: NextRequest) {
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (declaredLength > MAX_BODY_BYTES) {
+    return NextResponse.json(
+      { ok: false, error: "Message is too large." },
+      { status: 413 }
+    );
+  }
+
   let body: SupportPayload;
   try {
-    body = (await request.json()) as SupportPayload;
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: "Message is too large." },
+        { status: 413 }
+      );
+    }
+    body = JSON.parse(raw) as SupportPayload;
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
   } catch {
     return NextResponse.json(
       { ok: false, error: "Invalid JSON payload." },
@@ -80,7 +128,8 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = createSupabaseServiceRoleClient();
-  if (!supabase) {
+  const senderKey = senderKeyFor(request);
+  if (!supabase || !senderKey) {
     return NextResponse.json(
       { ok: false, error: "Support form is not configured on the server." },
       { status: 503 }
@@ -93,12 +142,28 @@ export async function POST(request: NextRequest) {
     p_product_slug: productSlug,
     p_topic: topic,
     p_message: message,
-    p_sender_key: senderKeyFor(request),
+    p_sender_key: senderKey,
   });
 
   if (error) {
-    // PGRST202 / 42883: supabase/phase6_support_rate_limit.sql not applied yet.
     console.error("Support submission failed:", error.code, error.message);
+
+    // 22023: the database rejected the input (route validation should catch
+    // this first).
+    if (error.code === "22023") {
+      return NextResponse.json(
+        { ok: false, error: "Please check your details and try again." },
+        { status: 400 }
+      );
+    }
+    // 55P03: lock_timeout hit under heavy load.
+    if (error.code === "55P03") {
+      return NextResponse.json(
+        { ok: false, error: "We're busy right now. Please try again in a moment." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
+    }
+    // PGRST202 / 42883: phase6a_support_submit_rpc.sql not applied yet.
     return NextResponse.json(
       {
         ok: false,
